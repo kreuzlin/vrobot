@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-21 (PR "Record the decision to stay on Python 3.14")_
+_Last updated: 2026-11-29 (PR "Stop deploy loops after an upstream index republish")_
 
 ## Live
 
@@ -118,6 +118,40 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   site 200, `www`/`www2`/old-URL redirects, HSTS, `X-Robots-Tag`, no errors
   in the Caddy log.
 
+## Deploy loop and DNS timeouts (2026-11-29, #64)
+
+- From 2026-11-27 05:30 to 2026-11-29 15:47, `auto-update.sh` ran
+  `deploy.sh` every minute (about 3,500 runs) with the reason
+  `postgres:18:new-image`. Each run ended "site OK" and replaced nothing; the
+  site stayed up on `583f348`.
+  - Cause: Docker Hub republished the `postgres:18` index with an unchanged
+    linux/amd64 image. With the containerd image store the image ID is the
+    index digest, and the script compared IDs. Compose compares the platform
+    manifest, so it never recreated the container.
+- On 2026-11-29 the UpCloud resolvers timed out repeatedly (33 timeouts in the
+  log; 9 on 2026-11-24). Loop runs that hit `git pull` during an outage
+  mailed «Deploy fehlgeschlagen: git pull» four times (13:14–14:54). The
+  checkout was clean; each successful loop run had reset the mail marker.
+- Server, 2026-11-29 15:47: `docker compose -f compose.prod.yaml up -d
+  --force-recreate db` under the deploy lock (same image, current index
+  digest). The loop stopped; the site answered 200 before and after. In the
+  following five minutes the cron job ran six times without any output.
+- Dependabot #63 (ruff 0.17.6) merged at 15:54 at the maintainer's request;
+  deployed automatically at 15:55 (`beca539`, one deploy, web recreated,
+  site OK) – the first real image after the loop.
+- Fix in this PR:
+  - `auto-update.sh` compares the platform manifest, as Compose does.
+  - `deploy.sh` only logs a failed `git pull` when the checkout is clean
+    (network); it mails only for local changes or local commits.
+  - Both tested in a Debian container with a stubbed `docker`.
+  - Other projects (checked read-only): `kreuzlin/django-template`,
+    Checkermint and its Forgejo server have no `auto-update.sh` and need no
+    fix. The Checkermint server uses the same Docker 29 containerd store, so
+    the fixed script must be used if automatic deploys are ever added there or
+    to the template.
+- Open: independent resolvers next to UpCloud's (`DNS=` in systemd-resolved,
+  e.g. Quad9); proposed to the maintainer, not applied.
+
 ## Python version (2026-11-21)
 
 - Production runs Python 3.14 (3.14.10 live) with Django 5.2.19. We stay
@@ -143,11 +177,13 @@ Overview: `gh issue list`. At the time of writing:
 
 ## Next steps
 
-1. Content issues (#29, #30, #31) with the association.
-2. #27 (DKIM/DMARC).
-3. Mondays: review the Dependabot PRs; check the first weekly rebuild
+1. Decide on additional resolvers (`DNS=`, see "Deploy loop and DNS
+   timeouts") – maintainer.
+2. Content issues (#29, #30, #31) with the association.
+3. #27 (DKIM/DMARC).
+4. Mondays: review the Dependabot PRs; check the first weekly rebuild
    (Monday 04:30) and its automatic deploy.
-4. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
+5. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
    Failed deploys are rolled back and mailed (#59);
    outages that are not caused by a deploy still go unnoticed.
 

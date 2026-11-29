@@ -182,6 +182,16 @@ The commit is baked into the image by CI (`GIT_COMMIT` build arg →
 It can still be run by hand (`cd /srv/vrobot && scripts/deploy.sh`), e.g.
 after changing `.env`; a lock makes sure only one deploy runs at a time.
 
+`auto-update.sh` decides like Compose whether an image is new: it compares
+the container label `com.docker.compose.image` with
+`docker image inspect --platform <os/arch> -f '{{.Id}}' <tag>`, i.e. the
+manifest for the server's platform. It does not compare image IDs. With the
+containerd image store (Docker 29) the ID is the digest of the
+multi-platform index, and a registry can republish the index without
+changing the image for this platform. Compose then keeps the container while
+the IDs differ forever. This happened with `postgres:18`: a deploy every
+minute from 2026-11-27 05:30 to 2026-11-29 15:47 (#64).
+
 Log of the automatic deploys (silent when nothing changed):
 
 ```bash
@@ -203,11 +213,16 @@ If a deploy fails after the pull, `scripts/deploy.sh`:
   - "DRINGEND: Deploy fehlgeschlagen, Rollback hat nicht geklappt": the site
     is still down, act now (`docker compose -f compose.prod.yaml ps`, logs);
   - "Deploy fehlgeschlagen: git pull": nothing changed, the checkout in
-    `/srv/vrobot` has local changes.
+    `/srv/vrobot` has local changes (`git status --porcelain`) or commits
+    that are not on `origin/main`; the mail includes `git status`.
+    Automatic deploys stay blocked until that is fixed.
 
   The same failure is mailed only once; a successful deploy clears
   `.deploy-failed` and the mail marker `.deploy-alert`. A failed image pull
-  changes nothing and is usually temporary: it is only logged.
+  or a `git pull` that fails while the checkout is clean (GitHub or DNS
+  unreachable) changes nothing and is usually temporary: it is only logged
+  (`deploy: pull failed, nothing changed`, `deploy: git pull failed …`), and
+  the next run tries again.
 
 Limits: migrations are not rolled back (the old code then runs against the
 new schema; migrations should stay backwards compatible). Changes from

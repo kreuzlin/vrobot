@@ -188,12 +188,25 @@ for service in $(compose ps --services --status running); do
 done
 
 # 2. Update. Failing before anything was restarted: nothing to roll back.
+# Local changes or local commits in the checkout block every deploy until
+# someone fixes them: mail. Anything else (GitHub or DNS unreachable,
+# 2026-11-29) is usually temporary, like a failed image pull: log only, the
+# next run tries again.
 if ! git pull --ff-only; then
-  notify "Deploy fehlgeschlagen: git pull" <<EOF
+  if [ -n "$(git status --porcelain)" ] ||
+    ! git merge-base --is-ancestor HEAD '@{upstream}' 2>/dev/null; then
+    notify "Deploy fehlgeschlagen: git pull" <<EOF
 scripts/deploy.sh konnte den Repo-Stand auf dem Server nicht aktualisieren
-(git pull --ff-only). Es wurde nichts verändert, die bisherige Version läuft
-weiter. Vermutlich gibt es lokale Änderungen in /srv/vrobot (git status).
+(git pull --ff-only), weil der Checkout in /srv/vrobot lokale Änderungen oder
+eigene Commits hat. Es wurde nichts verändert, die bisherige Version läuft
+weiter. Automatische Deploys bleiben blockiert, bis das behoben ist.
+
+git status:
+$(git status --short --branch)
 EOF
+  else
+    log "git pull failed (GitHub unreachable?), nothing changed"
+  fi
   exit 1
 fi
 if [ -z "${DEPLOY_NO_PULL:-}" ]; then
