@@ -212,17 +212,20 @@ If a deploy fails after the pull, `scripts/deploy.sh`:
     runs again, the site is up;
   - "DRINGEND: Deploy fehlgeschlagen, Rollback hat nicht geklappt": the site
     is still down, act now (`docker compose -f compose.prod.yaml ps`, logs);
-  - "Deploy fehlgeschlagen: git pull": nothing changed, the checkout in
-    `/srv/vrobot` has local changes (`git status --porcelain`) or commits
-    that are not on `origin/main`; the mail includes `git status`.
-    Automatic deploys stay blocked until that is fixed.
+  - "Deploy fehlgeschlagen: git pull": nothing changed, `git pull --ff-only`
+    in `/srv/vrobot` failed. The mail names the cause: local changes or
+    commits that are not on `origin/main` (with `git status --short
+    --branch`; automatic deploys stay blocked until that is fixed), or
+    otherwise the error message of `git pull` (e.g. GitHub or DNS
+    unreachable; the next run tries again).
+  - "Deploy fehlgeschlagen: Image-Pull": nothing changed, `docker compose
+    pull` failed; the mail contains the last lines of the error message.
 
-  The same failure is mailed only once; a successful deploy clears
-  `.deploy-failed` and the mail marker `.deploy-alert`. A failed image pull
-  or a `git pull` that fails while the checkout is clean (GitHub or DNS
-  unreachable) changes nothing and is usually temporary: it is only logged
-  (`deploy: pull failed, nothing changed`, `deploy: git pull failed …`), and
-  the next run tries again.
+  Network outages are mailed too (decision 2026-11-29, #64). The same failure
+  is mailed only once; a successful deploy clears `.deploy-failed` and the
+  mail marker `.deploy-alert`. Not mailed: a failed pull in the check of
+  `auto-update.sh` itself (`compose pull --quiet web`, every minute) is only
+  logged (`auto-update: pull failed: …`), and the next run tries again.
 
 Limits: migrations are not rolled back (the old code then runs against the
 new schema; migrations should stay backwards compatible). Changes from

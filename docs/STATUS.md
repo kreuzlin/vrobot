@@ -141,8 +141,11 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   site OK) – the first real image after the loop.
 - Fix in this PR:
   - `auto-update.sh` compares the platform manifest, as Compose does.
-  - `deploy.sh` only logs a failed `git pull` when the checkout is clean
-    (network); it mails only for local changes or local commits.
+  - `deploy.sh` still mails every failed `git pull`, now with the actual
+    cause (local changes/commits with `git status`, otherwise the `git pull`
+    error), and also mails a failed image pull with its error message.
+    De-duplication via `.deploy-alert` is unchanged (maintainer's decision
+    2026-11-29: network outages are reported, too).
   - Both tested in a Debian container with a stubbed `docker`.
   - Other projects (checked read-only): `kreuzlin/django-template`,
     Checkermint and its Forgejo server have no `auto-update.sh` and need no
