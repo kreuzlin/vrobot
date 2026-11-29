@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-29 (PR "Stop deploy loops after an upstream index republish")_
+_Last updated: 2026-11-29 (PR "Record the decision to keep the UpCloud resolvers")_
 
 ## Live
 
@@ -152,8 +152,13 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
     fix. The Checkermint server uses the same Docker 29 containerd store, so
     the fixed script must be used if automatic deploys are ever added there or
     to the template.
-- Open: independent resolvers next to UpCloud's (`DNS=` in systemd-resolved,
-  e.g. Quad9); proposed to the maintainer, not applied.
+- #65 merged 2026-11-29 16:15 (`384ea7b`) and deployed automatically at
+  16:17 (one deploy, web recreated, site OK); `/srv/vrobot` is on `384ea7b`,
+  so the fixed scripts run on the server. No further deploy in the ten
+  minutes after it.
+- DNS, decided by the maintainer on 2026-11-29: the server keeps only the
+  UpCloud resolvers (no `DNS=`/Quad9 in systemd-resolved). An outage there
+  counts as an outage and is reported by the alert mails of `deploy.sh`.
 
 ## Python version (2026-11-21)
 
@@ -180,13 +185,11 @@ Overview: `gh issue list`. At the time of writing:
 
 ## Next steps
 
-1. Decide on additional resolvers (`DNS=`, see "Deploy loop and DNS
-   timeouts") – maintainer.
-2. Content issues (#29, #30, #31) with the association.
-3. #27 (DKIM/DMARC).
-4. Mondays: review the Dependabot PRs; check the first weekly rebuild
+1. Content issues (#29, #30, #31) with the association.
+2. #27 (DKIM/DMARC).
+3. Mondays: review the Dependabot PRs; check the first weekly rebuild
    (Monday 04:30) and its automatic deploy.
-5. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
+4. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
    Failed deploys are rolled back and mailed (#59);
    outages that are not caused by a deploy still go unnoticed.
 
