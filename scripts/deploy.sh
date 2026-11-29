@@ -188,19 +188,47 @@ for service in $(compose ps --services --status running); do
 done
 
 # 2. Update. Failing before anything was restarted: nothing to roll back.
-if ! git pull --ff-only; then
+# Both failures below are mailed with their actual cause (once per failure
+# until a deploy succeeds, see notify); network outages count too.
+if ! pull_out=$(git pull --ff-only 2>&1); then
+  printf '%s\n' "$pull_out"
+  log "git pull failed, nothing changed"
+  if [ -n "$(git status --porcelain)" ] ||
+    ! git merge-base --is-ancestor HEAD '@{upstream}' 2>/dev/null; then
+    cause=$(printf 'Ursache: Der Checkout in /srv/vrobot hat lokale Änderungen oder eigene\nCommits. Automatische Deploys bleiben blockiert, bis das behoben ist.\n\ngit status:\n%s\n\nMeldung von git pull:\n%s' \
+      "$(git status --short --branch)" "$pull_out")
+  else
+    cause=$(printf 'Ursache: git pull ist fehlgeschlagen, der Checkout ist sauber (GitHub oder\nDNS nicht erreichbar?). Der nächste automatische Lauf versucht es erneut.\n\nFehlermeldung von git pull:\n%s' \
+      "$pull_out")
+  fi
   notify "Deploy fehlgeschlagen: git pull" <<EOF
 scripts/deploy.sh konnte den Repo-Stand auf dem Server nicht aktualisieren
 (git pull --ff-only). Es wurde nichts verändert, die bisherige Version läuft
-weiter. Vermutlich gibt es lokale Änderungen in /srv/vrobot (git status).
+weiter.
+
+$cause
 EOF
   exit 1
 fi
+printf '%s\n' "$pull_out"
 if [ -z "${DEPLOY_NO_PULL:-}" ]; then
   # All images: web (app), caddy (patch releases of the pinned minor tag) and
   # db (PostgreSQL 18.x minor updates; a major upgrade needs dump/restore).
-  # A failed pull changes nothing and is usually temporary: log only.
-  compose pull || { log "pull failed, nothing changed"; exit 1; }
+  # A failed pull changes nothing; it is mailed with the error message.
+  if ! pull_out=$(compose pull 2>&1); then
+    printf '%s\n' "$pull_out"
+    log "pull failed, nothing changed"
+    notify "Deploy fehlgeschlagen: Image-Pull" <<EOF
+scripts/deploy.sh konnte die Images nicht herunterladen (docker compose pull).
+Es wurde nichts verändert, die bisherige Version läuft weiter. Der nächste
+automatische Lauf versucht es erneut.
+
+Fehlermeldung (letzte Zeilen):
+$(printf '%s\n' "$pull_out" | tail -n 20)
+EOF
+    exit 1
+  fi
+  printf '%s\n' "$pull_out"
 fi
 compose up -d db || rollback "Start der Datenbank fehlgeschlagen"
 # Migrations run once, before the new version takes traffic.

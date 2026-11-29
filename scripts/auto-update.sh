@@ -5,7 +5,8 @@
 #   scripts/auto-update.sh       # daily: also caddy and postgres
 # Pulls the given services (default: all), then runs scripts/deploy.sh if a
 # container is missing or runs an image other than the one its tag points to
-# now, unless that image is listed in .deploy-failed (rolled back before).
+# now (compared like Compose does, see below), unless that image is listed in
+# .deploy-failed (rolled back before).
 # Prints nothing when everything is up to date.
 set -eu
 # The whole script is one block, so sh has read all of it before
@@ -30,18 +31,26 @@ running=$(compose ps --status running --services)
 for service in $(compose config --services); do
   echo "$running" | grep -qx "$service" || reason="$reason $service:not-running"
 done
-# Compare each container's image with the one its tag points to now. The tag
-# comes from the container itself (`compose ps` shows an ID once the tag has
-# moved on).
+# Compare each container's image with the one its tag points to now, the way
+# Compose does: by the manifest for this server's platform, which Compose
+# stores in the container label com.docker.compose.image. Not by image ID:
+# with the containerd image store the ID is the digest of the multi-platform
+# index, which changes when a registry republishes the index with the same
+# image for this platform (postgres:18, 2026-11-27). Compose then keeps the
+# container and the IDs would differ forever: a deploy every minute.
+# The tag comes from the container itself (`compose ps` shows an ID once the
+# tag has moved on).
+platform=$(docker version -f '{{.Server.Os}}/{{.Server.Arch}}')
 for container in $(compose ps -q); do
   read -r ref current <<EOF
-$(docker inspect -f '{{.Config.Image}} {{.Image}}' "$container")
+$(docker inspect -f '{{.Config.Image}} {{index .Config.Labels "com.docker.compose.image"}}' "$container")
 EOF
-  latest=$(docker image inspect -f '{{.Id}}' "$ref")
+  latest=$(docker image inspect --platform "$platform" -f '{{.Id}}' "$ref")
   [ "$latest" != "$current" ] || continue
   # An image that failed and was rolled back (scripts/deploy.sh) is not
-  # retried; the next new image from CI is.
-  if [ -f .deploy-failed ] && grep -qx "$ref $latest" .deploy-failed; then
+  # retried; the next new image from CI is. .deploy-failed lists tag IDs.
+  if [ -f .deploy-failed ] &&
+    grep -qx "$ref $(docker image inspect -f '{{.Id}}' "$ref")" .deploy-failed; then
     continue
   fi
   reason="$reason $ref:new-image"
