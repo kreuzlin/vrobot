@@ -10,6 +10,10 @@
 {% block page_extra %}
   <section class="contact-form">
     <h2>Nachricht senden</h2>
+    <p class="contact-direct">
+      Du kannst uns auch direkt per E-Mail schreiben:
+      <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+    </p>
     <form method="post" novalidate>
       {% csrf_token %}
       {% if form.non_field_errors or form.token.errors %}
@@ -22,7 +26,7 @@
 
       {% for field in form %}
         {% if field.name != "token" and field.name != "altcha" %}
-          <div class="form-field{% if field.name == 'website' %} hp-field{% endif %}"{% if field.name == "website" %} aria-hidden="true"{% endif %}>
+          <div class="form-field{% if field.name == 'extra' %} hp-field{% endif %}"{% if field.name == "extra" %} aria-hidden="true"{% endif %}>
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
             {% if field.errors %}<div class="field-errors">{{ field.errors }}</div>{% endif %}
@@ -47,7 +51,8 @@
       <noscript>
         <p class="form-errors">
           Dieses Formular braucht JavaScript für die automatische Spam-Prüfung.
-          Bitte aktiviere JavaScript in deinem Browser.
+          Bitte aktiviere JavaScript in deinem Browser oder schreib uns direkt an
+          <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
         </p>
       </noscript>
       <altcha-widget

@@ -52,10 +52,13 @@ without cookies, without third-party services and without paid components
   reason is logged, and the form is shown again with the hint that it needs
   JavaScript (plus a `<noscript>` note). This is the one case where the
   sender gets feedback, because a real person without JavaScript must learn
-  why nothing happened.
-- **ADR 0014 stays active as the second layer:** honeypot and < 2 s are
-  discarded; links, 2–5 s, missing `Accept-Language` and the rate limit mark
-  a message as suspicious.
+  why nothing happened. Both hints name the association's address
+  (`CONTACT_PUBLIC_EMAIL`), which is also shown next to the form, so a person
+  whose browser cannot solve the challenge can still reach us (amended
+  2026-11-30, #74).
+- **ADR 0014 stays active as the second layer:** < 2 s is discarded; links,
+  2–5 s, missing `Accept-Language`, the rate limit and a filled-in honeypot
+  mark a message as suspicious (held back, listed in the daily digest).
 - The privacy note below the form says that the browser solves a small
   computation and that no cookies are set and nothing goes to third parties.
 

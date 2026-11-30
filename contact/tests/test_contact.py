@@ -27,7 +27,7 @@ def form_data(**overrides):
         "name": "Erika Muster",
         "email": "erika@example.com",
         "message": "Wann ist das nächste Training?",
-        "website": "",
+        "extra": "",
         # Form opened one minute ago.
         "token": make_token(time.time() - 60),
         # Solved by the widget in the browser.
@@ -121,12 +121,48 @@ class ContactFormTests(TestCase):
         self.assertFalse(ContactMessage.objects.exists())
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_honeypot_discards_with_log(self):
-        with self.assertLogs("contact.views", level="INFO") as logs:
-            response = self.post(website="https://spam.example")
-        self.assert_discarded(response)
-        self.assertIn("discarded", logs.output[0])
-        self.assertIn("Verstecktes Feld", logs.output[0])
+    def test_honeypot_marks_suspicious_instead_of_discarding(self):
+        # An autofill could hit the field: keep the message (no real request
+        # may get lost), but do not email it.
+        response = self.post(extra="Muster AG")
+        self.assert_suspicious(response, "Verstecktes Feld")
+
+    def test_old_honeypot_name_is_ignored(self):
+        response = self.post(website="https://spam.example")
+        msg = ContactMessage.objects.get()
+        self.assertFalse(msg.suspicious)
+        self.assertContains(response, SUCCESS_MESSAGE)
+
+    def test_honeypot_is_hidden_from_people_and_password_managers(self):
+        response = self.client.get(URL)
+        field = response.context["form"]["extra"]
+        html = str(field)
+        self.assertNotContains(response, 'name="website"')
+        for attr in [
+            'name="extra"',
+            'aria-hidden="true"',
+            'tabindex="-1"',
+            'autocomplete="off"',
+            'data-1p-ignore="true"',
+            'data-lpignore="true"',
+            'data-bwignore="true"',
+        ]:
+            with self.subTest(attr=attr):
+                self.assertIn(attr, html)
+        # The wrapper (with the label) is hidden from screen readers too.
+        self.assertContains(
+            response, '<div class="form-field hp-field" aria-hidden="true">'
+        )
+        self.assertNotIn("website", field.label.lower())
+
+    @override_settings(CONTACT_PUBLIC_EMAIL="verein@example.org")
+    def test_association_address_is_visible(self):
+        response = self.client.get(URL)
+        self.assertContains(
+            response,
+            '<a href="mailto:verein@example.org">verein@example.org</a>',
+            count=2,  # next to the form and in the <noscript> hint
+        )
 
     def test_under_two_seconds_discards_with_log(self):
         self.assertEqual(DISCARD_SECONDS, 2)
@@ -295,13 +331,15 @@ class RateLimitTests(TestCase):
         self.assertEqual(msg.client_hash, spam.client_hash("198.51.100.7"))
         self.assertNotIn("198.51.100.7", msg.client_hash)
 
-    def test_flood_is_not_stored(self):
-        for _ in range(spam.FLOOD_LIMIT):
+    def test_many_messages_are_all_stored(self):
+        # No upper limit that discards: a real request must not get lost.
+        for _ in range(25):
             self.post()
-        with self.assertLogs("contact.views", level="WARNING"):
-            response = self.post()
-        self.assertRedirects(response, URL)
-        self.assertEqual(ContactMessage.objects.count(), spam.FLOOD_LIMIT)
+        self.assertEqual(ContactMessage.objects.count(), 25)
+        self.assertEqual(
+            ContactMessage.objects.filter(suspicious=True).count(),
+            25 - spam.RATE_LIMIT,
+        )
 
     def test_forwarded_header_from_untrusted_peer_is_ignored(self):
         # A client talking to Django directly cannot pick its IP via the header.

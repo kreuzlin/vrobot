@@ -92,14 +92,20 @@ challenge with `ALTCHA_HMAC_KEY`, checks solution, signature and expiry
 (5 min) and records used challenges in `ALTCHA_USED_DIR` (single use,
 `O_EXCL` files shared by the Gunicorn workers). Without a valid solution the
 submission is discarded and logged, and the form says that it needs
-JavaScript. Second layer: a filled-in honeypot or a submission within 2 s of loading the form (signed
-timing token) is discarded and only logged. Otherwise the message is stored;
-if it was sent within 5 s, contains a link in name or message, lacks
-`Accept-Language`, or is the 4th or later within an hour from the same client
-IP, it is marked `suspicious` with its reasons, logged, and not emailed;
-editors forward real ones from the admin. More than 20 per hour from one
-client are only logged, not stored. The privacy note below the form explains
-storage, the IP hash and both retention periods.
+JavaScript and names the association's address (`CONTACT_PUBLIC_EMAIL`, also
+shown next to the form). Second layer: a submission within 2 s of loading the
+form (signed timing token) is discarded and only logged. Nothing else is
+discarded (guiding rule: no real request gets lost unnoticed). Otherwise the
+message is stored; if it was sent within 5 s, contains a link in name or
+message, lacks `Accept-Language`, is the 4th or later within an hour from the
+same client IP, or has the honeypot field (`extra`, hidden from people,
+screen readers and password managers) filled in, it is marked `suspicious`
+with its reasons, logged, and not emailed; editors forward real ones from
+the admin. Every evening `manage.py send_suspicious_digest` (cron) mails
+`CONTACT_RECIPIENTS` a digest of the messages held back in the last 24 hours
+with links into the admin (`SITE_URL`); no mail without such messages. The
+privacy note below the form explains storage, the IP hash and both retention
+periods.
 
 Client IP (`contact/spam.py`): `REMOTE_ADDR` is Caddy's address on the
 Compose network. `X-Forwarded-For` is trusted only when `REMOTE_ADDR` is in
