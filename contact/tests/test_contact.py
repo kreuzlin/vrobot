@@ -15,6 +15,7 @@ from django.utils import timezone
 from contact import spam
 from contact.forms import DISCARD_SECONDS, MAX_SECONDS, MIN_SECONDS, make_token
 from contact.models import ContactMessage
+from contact.tests.helpers import altcha_payload
 from contact.views import SUCCESS_MESSAGE
 from core.tests.test_admin import make_editor
 
@@ -29,6 +30,8 @@ def form_data(**overrides):
         "website": "",
         # Form opened one minute ago.
         "token": make_token(time.time() - 60),
+        # Solved by the widget in the browser.
+        "altcha": altcha_payload(),
     }
     data.update(overrides)
     return data

@@ -3,13 +3,16 @@ import logging
 from django.conf import settings
 from django.contrib import messages
 from django.core.mail import EmailMessage
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 from django.views.generic import FormView
 
 from pages.views import PageMixin
 
-from . import spam
+from . import altcha, spam
 from .forms import ContactForm
 from .models import ContactMessage
 
@@ -44,6 +47,13 @@ def forward_by_email(contact_message):
     return True
 
 
+@require_GET
+@never_cache
+def altcha_challenge(request):
+    """A fresh ALTCHA challenge for the widget (no cookies, no session)."""
+    return JsonResponse(altcha.create_challenge())
+
+
 class ContactView(PageMixin, FormView):
     """The "Kontakt" page: page content plus the contact form."""
 
@@ -59,6 +69,12 @@ class ContactView(PageMixin, FormView):
             settings.CONTACT_SUSPICIOUS_RETENTION_DAYS
         )
         return context
+
+    def form_invalid(self, form):
+        if form.altcha_failure:
+            # Not stored; the sender sees the hint that JavaScript is needed.
+            logger.info("Contact form: submission discarded: %s", form.altcha_failure)
+        return super().form_invalid(form)
 
     def form_valid(self, form):
         # Same response in every case (no feedback for bots).

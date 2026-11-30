@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-30 (PR "Hold suspicious contact messages instead of mailing them")_
+_Last updated: 2026-11-30 (PR "Add self-hosted ALTCHA proof-of-work to the contact form")_
 
 ## Live
 
@@ -170,7 +170,7 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   CSRF failure, 3 got through. Why: the token stored whole seconds (2.8 s
   counted as 3 s), one bot waits 3–6 s, and there was no link check or rate
   limit.
-- Fix in this PR (ADR 0014): suspicious messages are stored with reasons and
+- Fix in #70 (ADR 0014): suspicious messages are stored with reasons and
   not mailed; editors forward real ones from the admin (action «Per E-Mail
   weiterleiten») and see a hint on the admin start page. Clear bot hits
   (honeypot, under 2 s) are still discarded and only logged (maintainer's
@@ -180,14 +180,21 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   deleted after 90 days. The privacy note below the form now mentions
   storage, the IP hash and both retention periods; the site has no full
   privacy policy page (#71).
-  **Contains a migration (`contact.0002`)** – the maintainer reviews before
-  merging. No `.env` change needed (`TRUSTED_PROXIES`,
+  Migration `contact.0002`; no `.env` change needed (`TRUSTED_PROXIES`,
   `CONTACT_SUSPICIOUS_RETENTION_DAYS` have defaults).
 - Found on the way (#69): IPv6 clients reach Caddy via `docker-proxy` and
   appear as `172.18.0.1` (≈ 26 % of requests); the rate limit skips them
   until the Compose network gets IPv6.
-- If link-free spam keeps coming: self-hosted ALTCHA (proof-of-work), not
-  built yet.
+- #70 merged 2026-11-30 17:05 (`2f2e38c`) at the maintainer's request and
+  deployed automatically at 17:06; migration `contact.0002` applied.
+- ALTCHA (#72, ADR 0015, this PR): self-hosted proof-of-work as the first
+  layer, widget vendored (`altcha` 3.6.0), challenges created and checked by
+  Django (5 min expiry, single use, ≈ 25,000 hashes on average). Without a
+  valid solution the submission is discarded and the sender is told that the
+  form needs JavaScript. The rules above stay active as the second layer. No
+  migration. **Maintainer: set `ALTCHA_HMAC_KEY` in the server `.env`**
+  (until then a key derived from `SECRET_KEY` is used; check `contact.W001`
+  warns).
 
 ## Python version (2026-11-21)
 
@@ -211,12 +218,12 @@ Overview: `gh issue list`. At the time of writing:
 | #31 | Editor accounts for association members | maintainer |
 | #33 | Uptime monitoring, Google Search Console (deferred by the maintainer 2026-11-21) | ops |
 | #42 | Python 3.15 once the Django LTS supports it (ADR 0013; tests already pass) | code, later |
-| #68 | Contact form spam (fixed by the PR that adds ADR 0014, needs review because of a migration) | maintainer |
+| #71 | Privacy policy page (Datenschutzerklärung) – content from the association | content |
 | #69 | IPv6 clients appear as the Docker gateway address (Compose network without IPv6) | ops |
 
 ## Next steps
 
-1. Review and merge the contact spam PR (#68, contains a migration); then
+1. Set `ALTCHA_HMAC_KEY` in the server `.env` and recreate `web`; then
    watch the admin hint for suspicious messages for a week or two.
 2. Content issues (#29, #30, #31) with the association.
 3. #27 (DKIM/DMARC).

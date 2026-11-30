@@ -4,6 +4,7 @@
 - Date: 2026-11-30
 - Supersedes parts of [0011](0011-spam-protection-without-third-parties.md)
   (3-second minimum; only clear bot hits are still discarded)
+- Complemented by [0015](0015-altcha-proof-of-work.md) (ALTCHA as first layer)
 
 ## Context
 

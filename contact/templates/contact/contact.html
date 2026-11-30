@@ -1,4 +1,11 @@
 {% extends "pages/page.html" %}
+{% load static %}
+
+{% block extra_head %}
+  {# Self-hosted proof-of-work widget (ADR 0015); no external requests. #}
+  <script type="module" src="{% static 'core/vendor/altcha/altcha.min.js' %}"></script>
+  <script type="module" src="{% static 'core/js/altcha-setup.js' %}"></script>
+{% endblock %}
 
 {% block page_extra %}
   <section class="contact-form">
@@ -14,7 +21,7 @@
       {{ form.token }}
 
       {% for field in form %}
-        {% if field.name != "token" %}
+        {% if field.name != "token" and field.name != "altcha" %}
           <div class="form-field{% if field.name == 'website' %} hp-field{% endif %}"{% if field.name == "website" %} aria-hidden="true"{% endif %}>
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
@@ -32,7 +39,25 @@
           Nachricht gelöscht. Nachrichten, die nach Spam aussehen, löschen wir schon
           nach {{ suspicious_retention_days }} Tagen.
         </p>
+        <p>
+          Beim Senden löst dein Browser als Spam-Schutz eine kleine Rechenaufgabe.
+          Dafür werden keine Cookies gesetzt und keine Daten an Dritte übertragen.
+        </p>
       </div>
+      <noscript>
+        <p class="form-errors">
+          Dieses Formular braucht JavaScript für die automatische Spam-Prüfung.
+          Bitte aktiviere JavaScript in deinem Browser.
+        </p>
+      </noscript>
+      <altcha-widget
+        class="contact-altcha"
+        challenge="{% url 'pages:contact_altcha' %}"
+        auto="onsubmit"
+        language="de"
+        name="altcha"
+        configuration='{"hideFooter": true, "hideLogo": true, "minDuration": 300}'
+      ></altcha-widget>
       <button type="submit" class="button">Senden</button>
     </form>
   </section>

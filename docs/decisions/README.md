@@ -22,3 +22,4 @@ Template: [`0000-template.md`](0000-template.md)
 | 0012 | [Automatic deployment on the server](0012-automatic-deployment.md) | accepted |
 | 0013 | [Stay on Python 3.14 until the Django LTS supports 3.15](0013-stay-on-python-3-14.md) | accepted |
 | 0014 | [Hold suspicious contact messages instead of dropping them](0014-hold-suspicious-contact-messages.md) | accepted |
+| 0015 | [Self-hosted ALTCHA proof-of-work for the contact form](0015-altcha-proof-of-work.md) | accepted |
