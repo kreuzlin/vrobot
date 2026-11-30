@@ -107,6 +107,30 @@ gespeichert.
   Verwaltung.
 - Anfragen werden nach einem Jahr automatisch gelöscht.
 
+### Verdächtige Anfragen (wahrscheinlich Spam)
+
+Nachrichten, die nach Spam aussehen, werden **nicht** per E-Mail
+weitergeleitet, aber gespeichert und als **Verdächtig** markiert. Das ist
+zum Beispiel der Fall, wenn die Nachricht einen Link enthält, sehr schnell
+abgeschickt wurde oder vom selben Anschluss viele Nachrichten kommen. Unter
+**Gründe für den Verdacht** steht, was aufgefallen ist.
+
+Eindeutige Bot-Einsendungen (z. B. in weniger als 2 Sekunden abgeschickt)
+werden gar nicht gespeichert und erscheinen deshalb auch nicht in der Liste.
+
+Steht auf der Startseite der gelbe Hinweis «… verdächtige Kontaktanfrage(n)
+wurde(n) nicht weitergeleitet», klicke auf **Prüfen**:
+
+- **Echte Anfrage** (z. B. eine Frage zum Training, die zufällig einen Link
+  enthält): Haken links setzen, oben bei **Aktion** «Per E-Mail weiterleiten
+  (echte Anfrage)» wählen und **Ausführen** klicken. Die Nachricht kommt dann
+  wie gewohnt per E-Mail an, und du kannst von dort antworten.
+- **Spam**: Haken setzen, Aktion «Ausgewählte Kontaktanfragen löschen»,
+  bestätigen.
+
+Verdächtige Anfragen, die niemand weiterleitet, werden nach 90 Tagen
+automatisch gelöscht.
+
 ## Neue Person in die Redaktion aufnehmen
 
 Das kann nur eine Person mit Administrator-Rechten.

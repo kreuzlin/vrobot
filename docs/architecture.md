@@ -71,7 +71,8 @@ footer, without a home page teaser.
   documents and categories; edit pages; read/delete contact messages; no
   access to users and permissions.
 - Start page (`core/templates/admin/index.html`): quick links based on the
-  user's permissions, warning for contact messages that were not emailed.
+  user's permissions, warning for contact messages whose email failed, and a
+  hint for suspicious messages that were held back.
   `core` is listed before `django.contrib.admin` so its template wins.
 - Password reset from the login page (Django auth views, emails via SMTP).
 - Guide for editors (German): `docs/editor-guide.md`.
@@ -79,9 +80,28 @@ footer, without a home page teaser.
 ### `contact`
 
 `/kontakt/` combines the "Kontakt" page (`pages.views.PageMixin`) with the
-contact form. Spam protection: honeypot + signed timing token (ADR 0011).
-Messages are saved, then emailed; failures are logged and visible in the
-admin (`email_sent`).
+contact form. Messages are saved, then emailed; failures are logged and
+visible in the admin (`email_sent`).
+
+Spam protection (ADR 0011, 0014), no third-party services, no extra cookies:
+a filled-in honeypot or a submission within 2 s of loading the form (signed
+timing token) is discarded and only logged. Otherwise the message is stored;
+if it was sent within 5 s, contains a link in name or message, lacks
+`Accept-Language`, or is the 4th or later within an hour from the same client
+IP, it is marked `suspicious` with its reasons, logged, and not emailed;
+editors forward real ones from the admin. More than 20 per hour from one
+client are only logged, not stored. The privacy note below the form explains
+storage, the IP hash and both retention periods.
+
+Client IP (`contact/spam.py`): `REMOTE_ADDR` is Caddy's address on the
+Compose network. `X-Forwarded-For` is trusted only when `REMOTE_ADDR` is in
+`TRUSTED_PROXIES` (default: private ranges; the web container is not
+published, so only Caddy reaches it). Caddy has no `trusted_proxies`, so it
+replaces any incoming `X-Forwarded-For` with the peer address; Django reads
+the header from the right and skips trusted addresses. IPv6 clients
+currently arrive from the Docker gateway `172.18.0.1` (`docker-proxy`, the
+network has no IPv6, #69); for them the client is unknown and the rate limit
+is skipped. The IP is only stored as an HMAC (`client_hash`).
 
 ### Logging
 

@@ -179,6 +179,10 @@ DEPLOY_ALERT_RECIPIENTS = env.list("DEPLOY_ALERT_RECIPIENTS", default=[])
 # Contact messages older than this are deleted by
 # `manage.py delete_old_contact_messages` (data protection).
 CONTACT_MESSAGE_RETENTION_DAYS = env.int("CONTACT_MESSAGE_RETENTION_DAYS", default=365)
+# Suspicious messages (ADR 0014) that were never forwarded go sooner.
+CONTACT_SUSPICIOUS_RETENTION_DAYS = env.int(
+    "CONTACT_SUSPICIOUS_RETENTION_DAYS", default=90
+)
 
 # --- Logging ------------------------------------------------------------
 
@@ -198,6 +202,21 @@ LOGGING = {
 
 # Caddy terminates TLS and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Peers whose X-Forwarded-For header is trusted (CIDR), used to find the
+# client IP for the contact form rate limit (contact/spam.py). The web
+# container is only reachable from the Compose network, i.e. through Caddy,
+# so the private ranges cover the proxy without pinning its address.
+TRUSTED_PROXIES = env.list(
+    "TRUSTED_PROXIES",
+    default=[
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "::1/128",
+        "fc00::/7",
+    ],
+)
 
 if not DEBUG:
     SESSION_COOKIE_SECURE = True

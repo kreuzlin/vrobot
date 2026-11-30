@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-29 (PR "Record the decision to keep the UpCloud resolvers")_
+_Last updated: 2026-11-30 (PR "Hold suspicious contact messages instead of mailing them")_
 
 ## Live
 
@@ -160,6 +160,35 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   UpCloud resolvers (no `DNS=`/Quad9 in systemd-resolved). An outage there
   counts as an outage and is reported by the alert mails of `deploy.sh`.
 
+## Contact form spam (2026-11-30, #68)
+
+- Analysis (read-only on the server): 4 contact messages since launch – 1
+  test, 3 link spam (2026-11-27, 2026-11-30 twice), all mailed to the
+  maintainer; no real request so far. Caddy log since 2026-11-21: 26 POSTs to
+  `/kontakt/`, all bots (9 IPv4 data-center addresses, `HTTP/1.0`, no
+  `Accept-Language`, bursts of five); 22 discarded by the timing check, 1
+  CSRF failure, 3 got through. Why: the token stored whole seconds (2.8 s
+  counted as 3 s), one bot waits 3–6 s, and there was no link check or rate
+  limit.
+- Fix in this PR (ADR 0014): suspicious messages are stored with reasons and
+  not mailed; editors forward real ones from the admin (action «Per E-Mail
+  weiterleiten») and see a hint on the admin start page. Clear bot hits
+  (honeypot, under 2 s) are still discarded and only logged (maintainer's
+  decision). «Verdächtig»: 2–5 s (millisecond token), links, missing
+  `Accept-Language`, more than 3 per hour per client IP (IP only as HMAC;
+  floods over 20/h not stored). Suspicious messages not forwarded are
+  deleted after 90 days. The privacy note below the form now mentions
+  storage, the IP hash and both retention periods; the site has no full
+  privacy policy page (#71).
+  **Contains a migration (`contact.0002`)** – the maintainer reviews before
+  merging. No `.env` change needed (`TRUSTED_PROXIES`,
+  `CONTACT_SUSPICIOUS_RETENTION_DAYS` have defaults).
+- Found on the way (#69): IPv6 clients reach Caddy via `docker-proxy` and
+  appear as `172.18.0.1` (≈ 26 % of requests); the rate limit skips them
+  until the Compose network gets IPv6.
+- If link-free spam keeps coming: self-hosted ALTCHA (proof-of-work), not
+  built yet.
+
 ## Python version (2026-11-21)
 
 - Production runs Python 3.14 (3.14.10 live) with Django 5.2.19. We stay
@@ -182,14 +211,19 @@ Overview: `gh issue list`. At the time of writing:
 | #31 | Editor accounts for association members | maintainer |
 | #33 | Uptime monitoring, Google Search Console (deferred by the maintainer 2026-11-21) | ops |
 | #42 | Python 3.15 once the Django LTS supports it (ADR 0013; tests already pass) | code, later |
+| #68 | Contact form spam (fixed by the PR that adds ADR 0014, needs review because of a migration) | maintainer |
+| #69 | IPv6 clients appear as the Docker gateway address (Compose network without IPv6) | ops |
 
 ## Next steps
 
-1. Content issues (#29, #30, #31) with the association.
-2. #27 (DKIM/DMARC).
-3. Mondays: review the Dependabot PRs; check the first weekly rebuild
+1. Review and merge the contact spam PR (#68, contains a migration); then
+   watch the admin hint for suspicious messages for a week or two.
+2. Content issues (#29, #30, #31) with the association.
+3. #27 (DKIM/DMARC).
+4. #69 (IPv6 on the Compose network), needs a planned restart.
+5. Mondays: review the Dependabot PRs; check the first weekly rebuild
    (Monday 04:30) and its automatic deploy.
-4. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
+6. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
    Failed deploys are rolled back and mailed (#59);
    outages that are not caused by a deploy still go unnoticed.
 

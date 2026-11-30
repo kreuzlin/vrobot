@@ -7,6 +7,12 @@
         <a href="{{ unsent_url }}">Jetzt ansehen</a>
       </p>
     {% endif %}
+    {% if suspicious_count %}
+      <p class="vrobot-warningnote">
+        {{ suspicious_count }} verdächtige Kontaktanfrage{{ suspicious_count|pluralize:"n" }} wurde{{ suspicious_count|pluralize:"n" }} nicht weitergeleitet (wahrscheinlich Spam).
+        <a href="{{ suspicious_url }}">Prüfen</a>
+      </p>
+    {% endif %}
     <p class="vrobot-quick-links">
       {% for link in links %}
         <a class="button" href="{{ link.url }}">{{ link.label }}</a>

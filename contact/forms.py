@@ -1,15 +1,19 @@
 """Contact form with spam protection.
 
-Spam protection without third-party services or cookies:
+Spam protection without third-party services or cookies (ADR 0011, 0014):
 
 - Honeypot: a field hidden from humans via CSS. Bots that fill in every field
-  are detected.
+  are detected; the submission is discarded.
 - Timing: the form carries a signed timestamp. Submissions faster than
-  `MIN_SECONDS` are treated as bots; a tampered or very old timestamp is
-  rejected with a message asking to submit again.
+  `DISCARD_SECONDS` are discarded, faster than `MIN_SECONDS` suspicious; a
+  tampered or very old timestamp is rejected with a message asking to submit
+  again.
+- Links in the name or message are suspicious.
 
-Bot submissions are not saved, but the view still shows the normal success
-message, so bots get no feedback to adapt to.
+The form only collects reasons: `discard_reasons` for clear bot hits (not
+stored, only logged) and `suspicion_reasons` (stored, not emailed). The view
+adds the request-based rules (`spam.py`). The sender always sees the normal
+success message, so bots get no feedback to adapt to.
 """
 
 import time
@@ -17,14 +21,21 @@ import time
 from django import forms
 from django.core import signing
 
-MIN_SECONDS = 3
+from .spam import contains_link
+
+# Faster than this is certainly a bot: discarded (ADR 0014).
+DISCARD_SECONDS = 2
+# Faster than this is suspicious: stored, not emailed.
+MIN_SECONDS = 5
 MAX_SECONDS = 24 * 60 * 60
 SIGNING_SALT = "contact.form.timestamp"
 
 
 def make_token(now=None):
+    # Milliseconds: whole seconds would let a submission after 4.1 s pass as
+    # 5 s (#68).
     return signing.dumps(
-        int(now if now is not None else time.time()), salt=SIGNING_SALT
+        round(now if now is not None else time.time(), 3), salt=SIGNING_SALT
     )
 
 
@@ -46,7 +57,8 @@ class ContactForm(forms.Form):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             self.initial["token"] = make_token()
-        self.is_spam = False
+        self.discard_reasons = []
+        self.suspicion_reasons = []
 
     def clean_token(self):
         try:
@@ -61,17 +73,22 @@ class ContactForm(forms.Form):
             raise forms.ValidationError(
                 "Das Formular war zu lange geöffnet. Bitte sende die Nachricht erneut."
             )
-        if age < MIN_SECONDS:
-            self.is_spam = True
+        reason = f"In {max(age, 0):.1f} Sekunden abgeschickt (zu schnell für Menschen)"
+        if age < DISCARD_SECONDS:
+            self.discard_reasons.append(reason)
+        elif age < MIN_SECONDS:
+            self.suspicion_reasons.append(reason)
         return self.cleaned_data["token"]
 
     def clean_website(self):
         if self.cleaned_data["website"]:
-            self.is_spam = True
+            self.discard_reasons.append("Verstecktes Feld ausgefüllt (Bot-Falle)")
         return ""
 
     def clean(self):
         cleaned = super().clean()
+        if contains_link(cleaned.get("name")) or contains_link(cleaned.get("message")):
+            self.suspicion_reasons.append("Enthält einen Link")
         # A fresh token for re-rendering the form after errors.
         self.data = self.data.copy()
         self.data["token"] = make_token()

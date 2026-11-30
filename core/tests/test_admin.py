@@ -110,6 +110,16 @@ class DashboardTests(TestCase):
         response = self.client.get(reverse("admin:index"))
         self.assertContains(response, "1 Kontaktanfrage konnte nicht per E-Mail")
 
+    def test_suspicious_messages_get_their_own_hint(self):
+        self.client.force_login(make_editor())
+        ContactMessage.objects.create(
+            name="Bot", email="b@x.ch", message="x", suspicious=True
+        )
+        response = self.client.get(reverse("admin:index"))
+        self.assertContains(response, "1 verdächtige Kontaktanfrage wurde nicht")
+        self.assertContains(response, "?email_sent__exact=0&amp;suspicious__exact=1")
+        self.assertNotContains(response, "konnte nicht per E-Mail")
+
     def test_no_warning_when_all_sent(self):
         self.client.force_login(make_editor())
         ContactMessage.objects.create(
