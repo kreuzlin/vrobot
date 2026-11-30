@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-30 (PR "Add self-hosted ALTCHA proof-of-work to the contact form")_
+_Last updated: 2026-11-30 (PR "Keep every possibly real contact request and mail a daily digest")_
 
 ## Live
 
@@ -28,7 +28,7 @@ _Last updated: 2026-11-30 (PR "Add self-hosted ALTCHA proof-of-work to the conta
 | Secrets | `/srv/vrobot/.env` on the server only |
 | Deploy | Automatic: cron `scripts/auto-update.sh` (every minute for `web`, daily for all images) runs `scripts/deploy.sh`; log `journalctl -t vrobot-update` |
 | Backups | cron 02:00 `scripts/backup-db.sh` (14 days in `backups/`), UpCloud backup daily 02:15 UTC |
-| Cron | 02:00 backup, 03:00 `delete_old_contact_messages`, every minute / 05:30 `auto-update.sh` |
+| Cron | 02:00 backup, 03:00 `delete_old_contact_messages`, 20:00 `send_suspicious_digest`, every minute / 05:30 `auto-update.sh` |
 | Mail | Hostpoint SMTP, sender `mail@vrobot.ch`; contact form recipient set in the server `.env` |
 | DNS | Hostpoint (`vrobot.ch`, `www`, `www2` → server; MX and mail records unchanged) |
 | Hostpoint web hosting | Kept for other purposes – not used by the website, do not cancel (#25 closed) |
@@ -192,9 +192,22 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   Django (5 min expiry, single use, ≈ 25,000 hashes on average). Without a
   valid solution the submission is discarded and the sender is told that the
   form needs JavaScript. The rules above stay active as the second layer. No
-  migration. **Maintainer: set `ALTCHA_HMAC_KEY` in the server `.env`**
-  (until then a key derived from `SECRET_KEY` is used; check `contact.W001`
-  warns).
+  migration. Merged 2026-11-30 17:13 (`53e81cb`), live 17:14.
+- Server 2026-11-30 (at the maintainer's request): `ALTCHA_HMAC_KEY`
+  generated on the server and appended to `/srv/vrobot/.env` (never shown or
+  copied), `web` recreated; `contact.W001` gone, form tested live. The test
+  messages of the final test (#5–#7) were deleted via the Django shell.
+- Guiding rule (maintainer, 2026-11-30): no real request may get lost
+  unnoticed (#74, this PR, ADR 0014/0015 amended). Discarded are only
+  submissions under 2 s and without a valid ALTCHA solution. A filled-in
+  honeypot (now `extra`, `aria-hidden`, ignored by password managers) and
+  floods (no more 20/h limit) are stored as suspicious. Daily digest at 20:00
+  (`send_suspicious_digest`, cron on the server, see `deployment.md`) mails
+  `CONTACT_RECIPIENTS` the messages held back in the last 24 h. The
+  association's address (`CONTACT_PUBLIC_EMAIL`, default from
+  `DEFAULT_FROM_EMAIL`: `mail@vrobot.ch`) is shown next to the form and in
+  the ALTCHA hint. No migration; new optional settings `CONTACT_PUBLIC_EMAIL`
+  and `SITE_URL` have defaults.
 
 ## Python version (2026-11-21)
 
@@ -223,8 +236,8 @@ Overview: `gh issue list`. At the time of writing:
 
 ## Next steps
 
-1. Set `ALTCHA_HMAC_KEY` in the server `.env` and recreate `web`; then
-   watch the admin hint for suspicious messages for a week or two.
+1. Watch the daily digest for a week or two: forward real requests, and if
+   spam still gets through, raise the ALTCHA difficulty or tighten the rules.
 2. Content issues (#29, #30, #31) with the association.
 3. #27 (DKIM/DMARC).
 4. #69 (IPv6 on the Compose network), needs a planned restart.

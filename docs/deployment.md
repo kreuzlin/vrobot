@@ -291,10 +291,23 @@ locally remembered image instead.
 0 2 * * * cd /srv/vrobot && scripts/backup-db.sh
 # Delete old contact messages (data protection), daily 03:00
 0 3 * * * cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py delete_old_contact_messages
+# Digest of suspicious contact messages held back (ADR 0014), daily 20:00
+0 20 * * * cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py send_suspicious_digest 2>&1 | logger -t vrobot-digest
 # Automatic deploy of new app images (ADR 0012), every minute
 * * * * * cd /srv/vrobot && scripts/auto-update.sh web 2>&1 | logger -t vrobot-update
 # All images incl. caddy and postgres, daily 05:30 (after a possible reboot)
 30 5 * * * cd /srv/vrobot && scripts/auto-update.sh 2>&1 | logger -t vrobot-update
+```
+
+The digest (`send_suspicious_digest`, since 2026-11-30, #74) mails
+`CONTACT_RECIPIENTS` the contact messages marked suspicious in the 24 hours
+before the run (the window ends at the current minute, so daily runs cover
+each message once): count, date, sender name, first sentence, reasons, admin
+links (`SITE_URL`). Without such messages it sends nothing. Log:
+`journalctl -t vrobot-digest`. To send it by hand:
+
+```bash
+cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py send_suspicious_digest
 ```
 
 The `web` check runs every minute since 2026-11-21 (#52; ADR 0012 started

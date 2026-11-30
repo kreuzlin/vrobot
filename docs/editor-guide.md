@@ -115,11 +115,19 @@ zum Beispiel der Fall, wenn die Nachricht einen Link enthält, sehr schnell
 abgeschickt wurde oder vom selben Anschluss viele Nachrichten kommen. Unter
 **Gründe für den Verdacht** steht, was aufgefallen ist.
 
-Eindeutige Bot-Einsendungen (z. B. in weniger als 2 Sekunden abgeschickt)
-werden gar nicht gespeichert und erscheinen deshalb auch nicht in der Liste.
+Gar nicht gespeichert werden nur Einsendungen, die sicher nicht von einem
+Menschen stammen: abgeschickt in weniger als 2 Sekunden oder ohne gelöste
+Spam-Prüfung im Browser. Alles andere landet in der Liste, damit keine echte
+Anfrage unbemerkt verloren geht.
+
+Gab es an einem Tag verdächtige Anfragen, kommt am Abend (20 Uhr) eine
+Sammelmail an die Empfänger des Kontaktformulars: Anzahl, Datum, Name und
+erster Satz jeder Nachricht, mit Links direkt in die Verwaltung. An Tagen ohne
+verdächtige Anfragen kommt keine Mail.
 
 Steht auf der Startseite der gelbe Hinweis «… verdächtige Kontaktanfrage(n)
-wurde(n) nicht weitergeleitet», klicke auf **Prüfen**:
+wurde(n) nicht weitergeleitet», klicke auf **Prüfen** (oder in der
+Sammelmail auf einen Link):
 
 - **Echte Anfrage** (z. B. eine Frage zum Training, die zufällig einen Link
   enthält): Haken links setzen, oben bei **Aktion** «Per E-Mail weiterleiten

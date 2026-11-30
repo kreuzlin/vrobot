@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from contact import altcha
-from contact.forms import ALTCHA_ERROR, make_token
+from contact.forms import altcha_error, make_token
 from contact.models import ContactMessage
 from contact.tests.helpers import altcha_payload
 
@@ -169,7 +169,7 @@ class FormTests(UsedDirMixin, TestCase):
             "name": "Erika Muster",
             "email": "erika@example.com",
             "message": "Wann ist das nächste Training?",
-            "website": "",
+            "extra": "",
             "token": make_token(time.time() - 60),
             "altcha": altcha_payload(),
         }
@@ -222,9 +222,13 @@ class FormTests(UsedDirMixin, TestCase):
         self.assertFalse(ContactMessage.objects.exists())
         self.assertEqual(len(mail.outbox), 0)
 
-    def test_hint_is_the_form_error_message(self):
+    @override_settings(CONTACT_PUBLIC_EMAIL="verein@example.org")
+    def test_hint_is_the_form_error_message_with_the_address(self):
         response = self.client.post(URL, self.data(altcha=""), headers=self.headers)
-        self.assertIn(ALTCHA_ERROR, response.context["form"].non_field_errors())
+        errors = response.context["form"].non_field_errors()
+        self.assertIn(altcha_error(), errors)
+        self.assertIn("verein@example.org", altcha_error())
+        self.assertContains(response, "schreib uns direkt an verein@example.org")
 
     def test_replayed_solution_is_discarded(self):
         payload = altcha_payload()

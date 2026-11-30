@@ -2,15 +2,20 @@
 
 Spam protection without third-party services or cookies (ADR 0011, 0014):
 
-- Honeypot: a field hidden from humans via CSS. Bots that fill in every field
-  are detected; the submission is discarded.
+Guiding rule: no real request may get lost unnoticed. Only what is certainly
+not a person is discarded; everything else that looks like spam is stored as
+suspicious, listed in the admin and in the daily digest mail.
+
+- Honeypot: a field hidden from humans via CSS and from screen readers and
+  password managers. Filled in: suspicious.
 - Timing: the form carries a signed timestamp. Submissions faster than
   `DISCARD_SECONDS` are discarded, faster than `MIN_SECONDS` suspicious; a
   tampered or very old timestamp is rejected with a message asking to submit
   again.
 - Links in the name or message are suspicious.
 - ALTCHA (ADR 0015): without a valid proof-of-work solution the submission
-  is rejected with a hint that the form needs JavaScript; nothing is stored.
+  is rejected with a hint that the form needs JavaScript and the association's
+  email address; nothing is stored.
 
 The form only collects reasons: `discard_reasons` for clear bot hits (not
 stored, only logged) and `suspicion_reasons` (stored, not emailed). The view
@@ -21,6 +26,7 @@ success message, so bots get no feedback to adapt to.
 import time
 
 from django import forms
+from django.conf import settings
 from django.core import signing
 
 from . import altcha
@@ -33,11 +39,18 @@ MIN_SECONDS = 5
 MAX_SECONDS = 24 * 60 * 60
 SIGNING_SALT = "contact.form.timestamp"
 
-ALTCHA_ERROR = (
-    "Die automatische Spam-Prüfung fehlt oder ist abgelaufen. Das Formular "
-    "braucht JavaScript: Bitte aktiviere JavaScript in deinem Browser und sende "
-    "die Nachricht erneut."
-)
+# Name of the honeypot field: neutral, so browsers and password managers do
+# not recognise it as a known field (unlike "website") and fill it in.
+HONEYPOT_FIELD = "extra"
+
+
+def altcha_error():
+    return (
+        "Die automatische Spam-Prüfung fehlt oder ist abgelaufen. Das Formular "
+        "braucht JavaScript: Bitte aktiviere JavaScript in deinem Browser und "
+        "sende die Nachricht erneut. Oder schreib uns direkt an "
+        f"{settings.CONTACT_PUBLIC_EMAIL}."
+    )
 
 
 def make_token(now=None):
@@ -54,11 +67,23 @@ class ContactForm(forms.Form):
     message = forms.CharField(
         label="Nachricht", max_length=5000, widget=forms.Textarea(attrs={"rows": 8})
     )
-    # Honeypot: must stay empty. Hidden via CSS, not type=hidden, so naive bots fill it.
-    website = forms.CharField(
-        label="Website (bitte leer lassen)",
+    # Honeypot: must stay empty. Hidden via CSS, not type=hidden, so naive bots
+    # fill it. Out of the tab order, hidden from screen readers, and marked so
+    # password managers (1Password, LastPass, Bitwarden, Dashlane) skip it.
+    extra = forms.CharField(
+        label="Bitte dieses Feld leer lassen",
         required=False,
-        widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}),
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "off",
+                "tabindex": "-1",
+                "aria-hidden": "true",
+                "data-1p-ignore": "true",
+                "data-lpignore": "true",
+                "data-bwignore": "true",
+                "data-form-type": "other",
+            }
+        ),
     )
     token = forms.CharField(widget=forms.HiddenInput)
     # Filled in by the ALTCHA widget (its own hidden input, not rendered here).
@@ -92,16 +117,17 @@ class ContactForm(forms.Form):
             self.suspicion_reasons.append(reason)
         return self.cleaned_data["token"]
 
-    def clean_website(self):
-        if self.cleaned_data["website"]:
-            self.discard_reasons.append("Verstecktes Feld ausgefüllt (Bot-Falle)")
+    def clean_extra(self):
+        if self.cleaned_data[HONEYPOT_FIELD]:
+            # Suspicious, not discarded: an autofill could still hit it.
+            self.suspicion_reasons.append("Verstecktes Feld ausgefüllt (Bot-Falle)")
         return ""
 
     def clean(self):
         cleaned = super().clean()
         self.altcha_failure = altcha.verify(cleaned.get("altcha"))
         if self.altcha_failure:
-            self.add_error(None, ALTCHA_ERROR)
+            self.add_error(None, altcha_error())
         if contains_link(cleaned.get("name")) or contains_link(cleaned.get("message")):
             self.suspicion_reasons.append("Enthält einen Link")
         # A fresh token for re-rendering the form after errors.

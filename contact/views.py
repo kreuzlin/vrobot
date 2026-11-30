@@ -68,6 +68,8 @@ class ContactView(PageMixin, FormView):
         context["suspicious_retention_days"] = (
             settings.CONTACT_SUSPICIOUS_RETENTION_DAYS
         )
+        # Shown next to the form, so nobody depends on it working.
+        context["contact_email"] = settings.CONTACT_PUBLIC_EMAIL
         return context
 
     def form_invalid(self, form):
@@ -77,7 +79,8 @@ class ContactView(PageMixin, FormView):
         return super().form_invalid(form)
 
     def form_valid(self, form):
-        # Same response in every case (no feedback for bots).
+        # Same response in every case (no feedback for bots). Only clear bot
+        # hits are discarded; anything else is stored (ADR 0014).
         messages.success(self.request, SUCCESS_MESSAGE)
         if form.discard_reasons:
             logger.info(
@@ -88,15 +91,6 @@ class ContactView(PageMixin, FormView):
 
         ip_hash = spam.client_hash(spam.client_ip(self.request))
         previous = spam.recent_count(ip_hash)
-        if previous >= spam.FLOOD_LIMIT:
-            logger.warning(
-                "Contact form: flood from one client (%s messages in %s), "
-                "submission not stored",
-                previous,
-                spam.RATE_WINDOW,
-            )
-            return redirect(self.request.path)
-
         reasons = form.suspicion_reasons + spam.request_reasons(self.request, previous)
         data = form.cleaned_data
         contact_message = ContactMessage.objects.create(

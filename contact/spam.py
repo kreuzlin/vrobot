@@ -26,10 +26,9 @@ LINK_RE = re.compile(
 )
 
 # Messages per client IP within RATE_WINDOW. More than RATE_LIMIT are
-# suspicious; more than FLOOD_LIMIT are not stored at all (only logged), so a
-# bot cannot fill the database.
+# suspicious. There is no upper limit that discards: every message must pass
+# ALTCHA first, which makes a flood expensive (ADR 0015).
 RATE_LIMIT = 3
-FLOOD_LIMIT = 20
 RATE_WINDOW = timedelta(hours=1)
 
 

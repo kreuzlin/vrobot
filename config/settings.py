@@ -6,6 +6,7 @@ production differ only in their environment.
 """
 
 import sys
+from email.utils import parseaddr
 from pathlib import Path
 
 import environ
@@ -172,7 +173,17 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="webmaster@localhost")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # Recipients of contact form messages (comma-separated in the environment).
+# They also get the daily digest of suspicious messages
+# (`manage.py send_suspicious_digest`).
 CONTACT_RECIPIENTS = env.list("CONTACT_RECIPIENTS", default=[])
+# The association's address, shown on the contact page and in the hint when
+# the spam check fails, so nobody is stuck with the form. Defaults to the
+# address in DEFAULT_FROM_EMAIL.
+CONTACT_PUBLIC_EMAIL = env(
+    "CONTACT_PUBLIC_EMAIL", default=parseaddr(DEFAULT_FROM_EMAIL)[1]
+)
+# Public address of the site, for links in mails sent outside a request.
+SITE_URL = env("SITE_URL", default="https://vrobot.ch").rstrip("/")
 # Who gets mail when a deploy fails or is rolled back (scripts/deploy.sh,
 # `manage.py notify_deploy`).
 DEPLOY_ALERT_RECIPIENTS = env.list("DEPLOY_ALERT_RECIPIENTS", default=[])
