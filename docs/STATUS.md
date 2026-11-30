@@ -172,10 +172,14 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   limit.
 - Fix in this PR (ADR 0014): suspicious messages are stored with reasons and
   not mailed; editors forward real ones from the admin (action «Per E-Mail
-  weiterleiten») and see a hint on the admin start page. Rules: honeypot,
-  minimum 5 s (millisecond token), links, missing `Accept-Language`, more than
-  3 per hour per client IP (IP only as HMAC; floods over 20/h not stored).
-  Suspicious messages not forwarded are deleted after 90 days.
+  weiterleiten») and see a hint on the admin start page. Clear bot hits
+  (honeypot, under 2 s) are still discarded and only logged (maintainer's
+  decision). «Verdächtig»: 2–5 s (millisecond token), links, missing
+  `Accept-Language`, more than 3 per hour per client IP (IP only as HMAC;
+  floods over 20/h not stored). Suspicious messages not forwarded are
+  deleted after 90 days. The privacy note below the form now mentions
+  storage, the IP hash and both retention periods; the site has no full
+  privacy policy page (#71).
   **Contains a migration (`contact.0002`)** – the maintainer reviews before
   merging. No `.env` change needed (`TRUSTED_PROXIES`,
   `CONTACT_SUSPICIOUS_RETENTION_DAYS` have defaults).

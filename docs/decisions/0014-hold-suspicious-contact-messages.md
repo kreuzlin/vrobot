@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-30
 - Supersedes parts of [0011](0011-spam-protection-without-third-parties.md)
-  (silent discarding, 3-second minimum)
+  (3-second minimum; only clear bot hits are still discarded)
 
 ## Context
 
@@ -20,13 +20,17 @@ without trace, and nobody can see what the checks catch.
 
 ## Decision
 
-- Every submission that passes form validation is **stored**. If any rule
-  matches, it is marked **«verdächtig»** with the reasons and **not
-  emailed**. Only unremarkable messages are emailed. The sender always sees
-  the same success message.
-- Rules (`contact/forms.py`, `contact/spam.py`):
-  - honeypot field filled in;
-  - submitted less than **5 seconds** after the form was loaded (token with
+- **Clear bot hits are discarded** as before: honeypot field filled in, or
+  submitted less than **2 seconds** after the form was loaded. They are not
+  stored and not emailed, only logged with the reason (maintainer's decision
+  2026-11-30: no human is that fast, and storing them would only create work
+  for the editors).
+- Every other submission that passes form validation is **stored**. If any
+  of the following rules matches, it is marked **«verdächtig»** with the
+  reasons and **not emailed**. Only unremarkable messages are emailed. The
+  sender always sees the same success message.
+- Rules for «verdächtig» (`contact/forms.py`, `contact/spam.py`):
+  - submitted **2 to 5 seconds** after the form was loaded (token with
     millisecond precision);
   - a **link** in name or message (`http(s)://`, `www.`, HTML/BBCode/Markdown
     link markup);
@@ -49,8 +53,9 @@ without trace, and nobody can see what the checks catch.
 ## Consequences
 
 - No mail for the spam seen so far; a false positive is kept and visible.
-- Bot submissions now occupy database rows (≈ 3 per day at the current
-  rate) until editors delete them or the retention removes them.
+- Most bot submissions seen so far (22 of 26, all under 1.5 s) are still
+  discarded; the rest occupy database rows until editors delete them or the
+  retention removes them.
 - A real request with a link, or sent from a browser without a language
   setting, waits in the admin until someone looks. Editors need to check the
   hint on the admin start page.

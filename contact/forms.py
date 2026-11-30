@@ -3,16 +3,17 @@
 Spam protection without third-party services or cookies (ADR 0011, 0014):
 
 - Honeypot: a field hidden from humans via CSS. Bots that fill in every field
-  are detected.
+  are detected; the submission is discarded.
 - Timing: the form carries a signed timestamp. Submissions faster than
-  `MIN_SECONDS` are suspicious; a tampered or very old timestamp is rejected
-  with a message asking to submit again.
+  `DISCARD_SECONDS` are discarded, faster than `MIN_SECONDS` suspicious; a
+  tampered or very old timestamp is rejected with a message asking to submit
+  again.
 - Links in the name or message are suspicious.
 
-The form only collects the reasons in `suspicion_reasons`; the view adds the
-request-based rules (`spam.py`), stores the message and emails it only if no
-rule matched. The sender always sees the normal success message, so bots get
-no feedback to adapt to.
+The form only collects reasons: `discard_reasons` for clear bot hits (not
+stored, only logged) and `suspicion_reasons` (stored, not emailed). The view
+adds the request-based rules (`spam.py`). The sender always sees the normal
+success message, so bots get no feedback to adapt to.
 """
 
 import time
@@ -22,6 +23,9 @@ from django.core import signing
 
 from .spam import contains_link
 
+# Faster than this is certainly a bot: discarded (ADR 0014).
+DISCARD_SECONDS = 2
+# Faster than this is suspicious: stored, not emailed.
 MIN_SECONDS = 5
 MAX_SECONDS = 24 * 60 * 60
 SIGNING_SALT = "contact.form.timestamp"
@@ -53,6 +57,7 @@ class ContactForm(forms.Form):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             self.initial["token"] = make_token()
+        self.discard_reasons = []
         self.suspicion_reasons = []
 
     def clean_token(self):
@@ -68,15 +73,16 @@ class ContactForm(forms.Form):
             raise forms.ValidationError(
                 "Das Formular war zu lange geöffnet. Bitte sende die Nachricht erneut."
             )
-        if age < MIN_SECONDS:
-            self.suspicion_reasons.append(
-                f"In {max(age, 0):.1f} Sekunden abgeschickt (zu schnell für Menschen)"
-            )
+        reason = f"In {max(age, 0):.1f} Sekunden abgeschickt (zu schnell für Menschen)"
+        if age < DISCARD_SECONDS:
+            self.discard_reasons.append(reason)
+        elif age < MIN_SECONDS:
+            self.suspicion_reasons.append(reason)
         return self.cleaned_data["token"]
 
     def clean_website(self):
         if self.cleaned_data["website"]:
-            self.suspicion_reasons.append("Verstecktes Feld ausgefüllt (Bot-Falle)")
+            self.discard_reasons.append("Verstecktes Feld ausgefüllt (Bot-Falle)")
         return ""
 
     def clean(self):

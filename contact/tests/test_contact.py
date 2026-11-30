@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from contact import spam
-from contact.forms import MAX_SECONDS, MIN_SECONDS, make_token
+from contact.forms import DISCARD_SECONDS, MAX_SECONDS, MIN_SECONDS, make_token
 from contact.models import ContactMessage
 from contact.views import SUCCESS_MESSAGE
 from core.tests.test_admin import make_editor
@@ -57,6 +57,15 @@ class ContactFormTests(TestCase):
         self.assertContains(response, 'name="message"')
         self.assertContains(response, 'name="token"')
         self.assertContains(response, 'class="form-field hp-field"')
+
+    @override_settings(
+        CONTACT_MESSAGE_RETENTION_DAYS=365, CONTACT_SUSPICIOUS_RETENTION_DAYS=90
+    )
+    def test_privacy_note_explains_storage_and_ip_hash(self):
+        response = self.client.get(URL)
+        self.assertContains(response, "nach 365 Tagen")
+        self.assertContains(response, "Prüfwert (Hash) deiner IP-Adresse")
+        self.assertContains(response, "nach 90 Tagen")
 
     def test_valid_message_is_saved_and_emailed(self):
         response = self.post()
@@ -104,12 +113,27 @@ class ContactFormTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
         return msg
 
-    def test_honeypot_marks_suspicious(self):
-        response = self.post(website="https://spam.example")
-        self.assert_suspicious(response, "Verstecktes Feld")
+    def assert_discarded(self, response):
+        self.assertContains(response, SUCCESS_MESSAGE)
+        self.assertFalse(ContactMessage.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
 
-    def test_too_fast_submission_marks_suspicious(self):
-        response = self.post(token=make_token(time.time()))
+    def test_honeypot_discards_with_log(self):
+        with self.assertLogs("contact.views", level="INFO") as logs:
+            response = self.post(website="https://spam.example")
+        self.assert_discarded(response)
+        self.assertIn("discarded", logs.output[0])
+        self.assertIn("Verstecktes Feld", logs.output[0])
+
+    def test_under_two_seconds_discards_with_log(self):
+        self.assertEqual(DISCARD_SECONDS, 2)
+        with self.assertLogs("contact.views", level="INFO") as logs:
+            response = self.post(token=make_token(time.time() - 1.5))
+        self.assert_discarded(response)
+        self.assertIn("zu schnell", logs.output[0])
+
+    def test_two_to_five_seconds_marks_suspicious(self):
+        response = self.post(token=make_token(time.time() - 2.5))
         self.assert_suspicious(response, "zu schnell")
 
     def test_minimum_time_is_five_seconds(self):
@@ -167,7 +191,7 @@ class ContactFormTests(TestCase):
         response = self.post(
             headers={},
             message="https://telegra.ph/x",
-            token=make_token(time.time()),
+            token=make_token(time.time() - 3),
         )
         msg = self.assert_suspicious(response, "Link")
         self.assertIn("zu schnell", msg.suspicion_reasons)

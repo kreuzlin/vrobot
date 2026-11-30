@@ -23,7 +23,16 @@
         {% endif %}
       {% endfor %}
 
-      <p class="form-note">Wir verwenden deine Angaben nur, um deine Anfrage zu beantworten.</p>
+      <div class="form-note">
+        <p>Wir verwenden deine Angaben nur, um deine Anfrage zu beantworten.</p>
+        <p>
+          Deine Nachricht wird bei uns gespeichert und nach {{ retention_days }} Tagen
+          gelöscht. Zur Abwehr von Spam speichern wir dazu einen nicht umkehrbaren
+          Prüfwert (Hash) deiner IP-Adresse, nicht die Adresse selbst; er wird mit der
+          Nachricht gelöscht. Nachrichten, die nach Spam aussehen, löschen wir schon
+          nach {{ suspicious_retention_days }} Tagen.
+        </p>
+      </div>
       <button type="submit" class="button">Senden</button>
     </form>
   </section>

@@ -100,7 +100,8 @@ form (contact app).
 
 Stored **and** forwarded by email to `CONTACT_RECIPIENTS` (From: our address,
 Reply-To: the sender; ADR 0010), so nothing is lost if email delivery fails.
-Suspicious messages are stored but not emailed (ADR 0014); editors forward
+Clear bot hits (honeypot, under 2 s) are not stored at all; suspicious
+messages are stored but not emailed (ADR 0014); editors forward
 real ones with the admin action «Per E-Mail weiterleiten», which sets
 `email_sent`. Otherwise read-only in the admin.
 

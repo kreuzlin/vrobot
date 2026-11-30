@@ -51,11 +51,27 @@ class ContactView(PageMixin, FormView):
     template_name = "contact/contact.html"
     form_class = ContactForm
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # For the privacy note below the form.
+        context["retention_days"] = settings.CONTACT_MESSAGE_RETENTION_DAYS
+        context["suspicious_retention_days"] = (
+            settings.CONTACT_SUSPICIOUS_RETENTION_DAYS
+        )
+        return context
+
     def form_valid(self, form):
-        ip_hash = spam.client_hash(spam.client_ip(self.request))
-        previous = spam.recent_count(ip_hash)
         # Same response in every case (no feedback for bots).
         messages.success(self.request, SUCCESS_MESSAGE)
+        if form.discard_reasons:
+            logger.info(
+                "Contact form: bot submission discarded: %s",
+                "; ".join(form.discard_reasons),
+            )
+            return redirect(self.request.path)
+
+        ip_hash = spam.client_hash(spam.client_ip(self.request))
+        previous = spam.recent_count(ip_hash)
         if previous >= spam.FLOOD_LIMIT:
             logger.warning(
                 "Contact form: flood from one client (%s messages in %s), "

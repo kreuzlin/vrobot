@@ -115,6 +115,9 @@ zum Beispiel der Fall, wenn die Nachricht einen Link enthält, sehr schnell
 abgeschickt wurde oder vom selben Anschluss viele Nachrichten kommen. Unter
 **Gründe für den Verdacht** steht, was aufgefallen ist.
 
+Eindeutige Bot-Einsendungen (z. B. in weniger als 2 Sekunden abgeschickt)
+werden gar nicht gespeichert und erscheinen deshalb auch nicht in der Liste.
+
 Steht auf der Startseite der gelbe Hinweis «… verdächtige Kontaktanfrage(n)
 wurde(n) nicht weitergeleitet», klicke auf **Prüfen**:
 
