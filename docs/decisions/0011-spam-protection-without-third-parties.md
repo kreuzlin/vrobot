@@ -1,6 +1,8 @@
 # 0011: Spam protection without third-party services
 
-- Status: accepted
+- Status: partly superseded by [0014](0014-hold-suspicious-contact-messages.md)
+  (suspicious messages are stored instead of discarded; minimum time 5 s;
+  more rules)
 - Date: 2026-11-17
 
 ## Context

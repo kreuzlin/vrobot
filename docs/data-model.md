@@ -93,15 +93,21 @@ form (contact app).
 | `email`      | EmailField    |       |
 | `message`    | TextField     | max. 5000 characters (form) |
 | `created_at` | DateTimeField |       |
-| `email_sent` | BooleanField  | false if forwarding failed |
+| `email_sent` | BooleanField  | false if not forwarded (suspicious, or delivery failed) |
+| `suspicious` | BooleanField  | «Verdächtig»: a spam rule matched, not emailed (ADR 0014) |
+| `suspicion_reasons` | TextField, blank | one German reason per line |
+| `client_hash` | CharField(64), blank, indexed, not editable | HMAC of the client IP for the rate limit; empty if unknown. The IP itself is not stored |
 
 Stored **and** forwarded by email to `CONTACT_RECIPIENTS` (From: our address,
 Reply-To: the sender; ADR 0010), so nothing is lost if email delivery fails.
-Read-only in the admin. Spam is discarded before saving (ADR 0011).
+Suspicious messages are stored but not emailed (ADR 0014); editors forward
+real ones with the admin action «Per E-Mail weiterleiten», which sets
+`email_sent`. Otherwise read-only in the admin.
 
 Retention: `manage.py delete_old_contact_messages` deletes messages older than
-`CONTACT_MESSAGE_RETENTION_DAYS` (default 365); to be run daily via cron in
-production.
+`CONTACT_MESSAGE_RETENTION_DAYS` (default 365), and suspicious messages that
+were never forwarded after `CONTACT_SUSPICIOUS_RETENTION_DAYS` (default 90);
+to be run daily via cron in production.
 
 ## Open questions
 

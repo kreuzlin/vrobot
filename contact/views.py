@@ -9,6 +9,7 @@ from django.views.generic import FormView
 
 from pages.views import PageMixin
 
+from . import spam
 from .forms import ContactForm
 from .models import ContactMessage
 
@@ -51,16 +52,36 @@ class ContactView(PageMixin, FormView):
     form_class = ContactForm
 
     def form_valid(self, form):
-        if form.is_spam:
-            logger.info("Contact form: spam submission discarded")
-        else:
-            data = form.cleaned_data
-            contact_message = ContactMessage.objects.create(
-                name=data["name"], email=data["email"], message=data["message"]
-            )
-            if forward_by_email(contact_message):
-                contact_message.email_sent = True
-                contact_message.save(update_fields=["email_sent"])
-        # Same response for spam and real messages (no feedback for bots).
+        ip_hash = spam.client_hash(spam.client_ip(self.request))
+        previous = spam.recent_count(ip_hash)
+        # Same response in every case (no feedback for bots).
         messages.success(self.request, SUCCESS_MESSAGE)
+        if previous >= spam.FLOOD_LIMIT:
+            logger.warning(
+                "Contact form: flood from one client (%s messages in %s), "
+                "submission not stored",
+                previous,
+                spam.RATE_WINDOW,
+            )
+            return redirect(self.request.path)
+
+        reasons = form.suspicion_reasons + spam.request_reasons(self.request, previous)
+        data = form.cleaned_data
+        contact_message = ContactMessage.objects.create(
+            name=data["name"],
+            email=data["email"],
+            message=data["message"],
+            suspicious=bool(reasons),
+            suspicion_reasons="\n".join(reasons),
+            client_hash=ip_hash,
+        )
+        if reasons:
+            logger.info(
+                "Contact message %s marked suspicious, not emailed: %s",
+                contact_message.pk,
+                "; ".join(reasons),
+            )
+        elif forward_by_email(contact_message):
+            contact_message.email_sent = True
+            contact_message.save(update_fields=["email_sent"])
         return redirect(self.request.path)

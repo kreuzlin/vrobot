@@ -22,12 +22,16 @@ def admin_dashboard(context):
         for label, url_name, perm in QUICK_LINKS
         if user.has_perm(perm)
     ]
-    unsent = 0
+    unsent = suspicious = 0
     if user.has_perm("contact.view_contactmessage"):
-        unsent = ContactMessage.objects.filter(email_sent=False).count()
+        not_sent = ContactMessage.objects.filter(email_sent=False)
+        unsent = not_sent.filter(suspicious=False).count()
+        suspicious = not_sent.filter(suspicious=True).count()
+    changelist = reverse("admin:contact_contactmessage_changelist")
     return {
         "links": links,
         "unsent_count": unsent,
-        "unsent_url": reverse("admin:contact_contactmessage_changelist")
-        + "?email_sent__exact=0",
+        "unsent_url": changelist + "?email_sent__exact=0&suspicious__exact=0",
+        "suspicious_count": suspicious,
+        "suspicious_url": changelist + "?email_sent__exact=0&suspicious__exact=1",
     }
