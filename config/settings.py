@@ -179,6 +179,12 @@ DEPLOY_ALERT_RECIPIENTS = env.list("DEPLOY_ALERT_RECIPIENTS", default=[])
 # Contact messages older than this are deleted by
 # `manage.py delete_old_contact_messages` (data protection).
 CONTACT_MESSAGE_RETENTION_DAYS = env.int("CONTACT_MESSAGE_RETENTION_DAYS", default=365)
+# Key for signing the contact form's ALTCHA challenges (ADR 0015). If empty,
+# a key derived from SECRET_KEY is used and a system check warns.
+ALTCHA_HMAC_KEY = env("ALTCHA_HMAC_KEY", default="")
+# Where used ALTCHA challenges are recorded (single use). Must be shared by
+# all Gunicorn workers; entries only live a few minutes, so /tmp is fine.
+ALTCHA_USED_DIR = env("ALTCHA_USED_DIR", default="/tmp/vrobot-altcha-used")
 # Suspicious messages (ADR 0014) that were never forwarded go sooner.
 CONTACT_SUSPICIOUS_RETENTION_DAYS = env.int(
     "CONTACT_SUSPICIOUS_RETENTION_DAYS", default=90

@@ -833,6 +833,22 @@ h2 {
   color: var(--text-muted);
 }
 
+/* ALTCHA widget on the contact form (vendor/altcha), in the site's colours. */
+altcha-widget {
+  display: block;
+  margin: 0 0 1rem;
+  --altcha-max-width: 100%;
+  --altcha-border-radius: var(--radius);
+  --altcha-border-color: var(--grey);
+  --altcha-color-base: var(--bg);
+  --altcha-color-base-content: var(--text);
+  --altcha-color-primary: var(--red);
+  --altcha-color-primary-content: #ffffff;
+  --altcha-color-error: var(--red-dark);
+  --altcha-checkbox-outline-color: var(--red);
+  font-family: var(--font);
+}
+
 /* Honeypot field: hidden from humans, still in the DOM for bots. */
 .hp-field {
   position: absolute;

@@ -9,6 +9,8 @@ Spam protection without third-party services or cookies (ADR 0011, 0014):
   tampered or very old timestamp is rejected with a message asking to submit
   again.
 - Links in the name or message are suspicious.
+- ALTCHA (ADR 0015): without a valid proof-of-work solution the submission
+  is rejected with a hint that the form needs JavaScript; nothing is stored.
 
 The form only collects reasons: `discard_reasons` for clear bot hits (not
 stored, only logged) and `suspicion_reasons` (stored, not emailed). The view
@@ -21,6 +23,7 @@ import time
 from django import forms
 from django.core import signing
 
+from . import altcha
 from .spam import contains_link
 
 # Faster than this is certainly a bot: discarded (ADR 0014).
@@ -29,6 +32,12 @@ DISCARD_SECONDS = 2
 MIN_SECONDS = 5
 MAX_SECONDS = 24 * 60 * 60
 SIGNING_SALT = "contact.form.timestamp"
+
+ALTCHA_ERROR = (
+    "Die automatische Spam-Prüfung fehlt oder ist abgelaufen. Das Formular "
+    "braucht JavaScript: Bitte aktiviere JavaScript in deinem Browser und sende "
+    "die Nachricht erneut."
+)
 
 
 def make_token(now=None):
@@ -52,11 +61,14 @@ class ContactForm(forms.Form):
         widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}),
     )
     token = forms.CharField(widget=forms.HiddenInput)
+    # Filled in by the ALTCHA widget (its own hidden input, not rendered here).
+    altcha = forms.CharField(required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             self.initial["token"] = make_token()
+        self.altcha_failure = None
         self.discard_reasons = []
         self.suspicion_reasons = []
 
@@ -87,6 +99,9 @@ class ContactForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
+        self.altcha_failure = altcha.verify(cleaned.get("altcha"))
+        if self.altcha_failure:
+            self.add_error(None, ALTCHA_ERROR)
         if contains_link(cleaned.get("name")) or contains_link(cleaned.get("message")):
             self.suspicion_reasons.append("Enthält einen Link")
         # A fresh token for re-rendering the form after errors.

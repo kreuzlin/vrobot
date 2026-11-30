@@ -83,8 +83,16 @@ footer, without a home page teaser.
 contact form. Messages are saved, then emailed; failures are logged and
 visible in the admin (`email_sent`).
 
-Spam protection (ADR 0011, 0014), no third-party services, no extra cookies:
-a filled-in honeypot or a submission within 2 s of loading the form (signed
+Spam protection (ADR 0011, 0014, 0015), no third-party services, no extra
+cookies. First layer: self-hosted ALTCHA proof-of-work (`contact/altcha.py`).
+The widget (`core/static/core/vendor/altcha/`, German texts in
+`core/js/altcha-setup.js`) fetches a challenge from `GET /kontakt/altcha/`
+when «Senden» is pressed and solves it in Web Workers; Django signs the
+challenge with `ALTCHA_HMAC_KEY`, checks solution, signature and expiry
+(5 min) and records used challenges in `ALTCHA_USED_DIR` (single use,
+`O_EXCL` files shared by the Gunicorn workers). Without a valid solution the
+submission is discarded and logged, and the form says that it needs
+JavaScript. Second layer: a filled-in honeypot or a submission within 2 s of loading the form (signed
 timing token) is discarded and only logged. Otherwise the message is stored;
 if it was sent within 5 s, contains a link in name or message, lacks
 `Accept-Language`, or is the 4th or later within an hour from the same client
