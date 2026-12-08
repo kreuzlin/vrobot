@@ -1,0 +1,14 @@
+# Exceptions for the Trivy scans (ADR 0016). Used by .github/workflows/ci.yml
+# (pull requests) and trivy.yml (weekly scan of the live images).
+#
+# An exception weakens a required check, so it needs the maintainer's OK
+# (CLAUDE.md). Every entry names the reason (`statement`) and expires
+# (`expired_at`): after that date, Trivy reports the finding again.
+#
+# Example:
+#   - id: CVE-YYYY-NNNNN
+#     statement: >-
+#       Where the finding is, why it does not affect us, when it goes away.
+#     expired_at: YYYY-MM-DD
+
+vulnerabilities: []
