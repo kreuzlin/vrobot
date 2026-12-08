@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-11-30 (PR "Keep every possibly real contact request and mail a daily digest")_
+_Last updated: 2026-12-08 (PR "Scan images with Trivy in CI and weekly")_
 
 ## Live
 
@@ -32,7 +32,7 @@ _Last updated: 2026-11-30 (PR "Keep every possibly real contact request and mail
 | Mail | Hostpoint SMTP, sender `mail@vrobot.ch`; contact form recipient set in the server `.env` |
 | DNS | Hostpoint (`vrobot.ch`, `www`, `www2` → server; MX and mail records unchanged) |
 | Hostpoint web hosting | Kept for other purposes – not used by the website, do not cancel (#25 closed) |
-| CI | GitHub Actions: lint + tests on PRs (image build in parallel), `linux/amd64` image to `ghcr.io/kreuzlin/vrobot` (`latest`, `sha-<commit>`) on `main` without a second test run; PR branches must be up to date; runs on `main` are queued, never cancelled; weekly rebuild Mondays 03:30 UTC with a fresh base image |
+| CI | GitHub Actions: lint + tests on PRs (image build in parallel), `linux/amd64` image to `ghcr.io/kreuzlin/vrobot` (`latest`, `sha-<commit>`) on `main` without a second test run; PR branches must be up to date; runs on `main` are queued, never cancelled; weekly rebuild Mondays 03:30 UTC with a fresh base image; Trivy scan of every PR image (required check) and weekly scan of the live images Mondays 05:17 UTC (ADR 0016); job "Caddy config" on PRs |
 | Updates | App image rebuilt weekly by CI and deployed automatically; `caddy:2.11` / `postgres:18` patches pulled daily; host: `unattended-upgrades` with reboot at 05:00 when needed |
 | Dependencies | Dependabot: weekly PRs (uv, GitHub Actions, Dockerfile, Compose images); security updates, secret scanning and push protection enabled |
 
@@ -209,6 +209,22 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   the ALTCHA hint. No migration; new optional settings `CONTACT_PUBLIC_EMAIL`
   and `SITE_URL` have defaults.
 
+## Image scanning with Trivy (2026-12-08, #78)
+
+- Pull requests: the required check "Build image (linux/amd64)" scans the
+  image with Trivy and fails on fixable HIGH/CRITICAL vulnerabilities and
+  on secrets in the image. `aquasecurity/trivy-action` pinned to commit
+  `ed142fd…` (v0.36.0), Trivy v0.70.0, never a tag (CVE-2026-33634).
+- Weekly workflow "Trivy" (Mondays 05:17 UTC, also by hand) scans
+  `ghcr.io/kreuzlin/vrobot:latest`, `caddy:2.11` and `postgres:18`.
+- Dockerfile: Debian security updates in a layer rebuilt daily
+  (`OS_UPDATES_DATE` from CI), `pip` removed.
+- CI job "Caddy config" validates `deploy/Caddyfile` with the Caddy image of
+  `compose.prod.yaml`.
+- Exceptions: `.trivyignore.yaml`, each with reason and expiry date, only
+  with the maintainer's OK. Currently none.
+- Decision: ADR 0016 (same approach as checkermint's ADR 0024).
+
 ## Python version (2026-11-21)
 
 - Production runs Python 3.14 (3.14.10 live) with Django 5.2.19. We stay
@@ -241,8 +257,10 @@ Overview: `gh issue list`. At the time of writing:
 2. Content issues (#29, #30, #31) with the association.
 3. #27 (DKIM/DMARC).
 4. #69 (IPv6 on the Compose network), needs a planned restart.
-5. Mondays: review the Dependabot PRs; check the first weekly rebuild
-   (Monday 04:30) and its automatic deploy.
+5. Mondays: review the Dependabot PRs and the result of the weekly Trivy
+   scan (05:17 UTC); a failed scan is fixed by a rebuild (manual CI run on
+   `main`) or a dependency update, an exception only with the maintainer's
+   OK (ADR 0016).
 6. Later: #33 (uptime monitoring), deferred by the maintainer on 2026-11-21.
    Failed deploys are rolled back and mailed (#59);
    outages that are not caused by a deploy still go unnoticed.

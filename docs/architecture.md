@@ -159,7 +159,8 @@ development Django serves them (`DEBUG` only); in production Caddy does.
 
 ## Docker image
 
-- `Dockerfile`: `python:3.14-slim` + uv; dependencies installed with
+- `Dockerfile`: `python:3.14-slim` with the current Debian security
+  updates and without `pip` (ADR 0016) + uv; dependencies installed with
   `uv sync --locked --no-dev` into `/opt/venv`; static files collected at build
   time; runs as non-root user `app`; default command is Gunicorn on port 8000.
 - `compose.yaml` (development): `db` (PostgreSQL 18, volume `postgres_data`)
@@ -184,13 +185,26 @@ development Django serves them (`DEBUG` only); in production Caddy does.
      (#51);
    - pull requests: job "Build image (linux/amd64)" builds the `linux/amd64`
      image at the same time as the tests, without pushing (verifies the
-     Dockerfile);
+     Dockerfile), and scans it with Trivy: fixable HIGH/CRITICAL
+     vulnerabilities and secrets in the image fail the required check;
+     exceptions only in `.trivyignore.yaml` with reason, expiry date and the
+     maintainer's OK (ADR 0016);
+   - pull requests: job "Caddy config" validates `deploy/Caddyfile` with the
+     Caddy image of `compose.prod.yaml` (not a required check);
    - push to `main` (i.e. after a merge): job "Publish image (linux/amd64)"
      builds and pushes the image to GHCR as
      `ghcr.io/kreuzlin/vrobot:sha-<commit>` and `:latest`;
    - weekly schedule (Mondays 03:30 UTC) and manual runs on `main`: tests,
      then publish, rebuilt with a freshly pulled base image so base image
      security fixes reach `latest` between merges;
+   - every image build installs the Debian security updates on top of the
+     base image (layer rebuilt once a day, build argument
+     `OS_UPDATES_DATE`) and removes `pip`, which the app does not use;
+   - `.github/workflows/trivy.yml` (Mondays 05:17 UTC, or by hand): scans
+     the live images `ghcr.io/kreuzlin/vrobot:latest`, `caddy:2.11` and
+     `postgres:18`; a failed run notifies the maintainer (ADR 0016).
+     `aquasecurity/trivy-action` is pinned to a full commit SHA, Trivy to
+     an explicit version;
    - concurrency: a new push to a PR cancels its running check; runs on
      `main` are queued instead, so `latest` is pushed in merge order and each
      merge gets its `sha-<commit>` image (except a pending run replaced by a

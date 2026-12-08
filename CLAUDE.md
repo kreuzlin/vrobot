@@ -79,7 +79,8 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
     calendar").
   - The ruleset also requires the CI checks "Lint and test" and
     "Build image (linux/amd64)" to pass before a PR can be merged (both run
-    in parallel on PRs). "Publish image (linux/amd64)" runs only on `main`
+    in parallel on PRs; the image job also scans the image with Trivy,
+    ADR 0016). "Caddy config" runs on PRs too but is not a required check. "Publish image (linux/amd64)" runs only on `main`
     and is not a required check. If a job is renamed in
     `.github/workflows/ci.yml`, update the ruleset as well.
   - The ruleset requires PR branches to be **up to date with `main`**
@@ -99,6 +100,13 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
     is set (queued). Anything else means the merge did not happen – report
     it, do not wait.
   - If the PR is already merged, say so and skip the merge command.
+- **Trivy findings** (ADR 0016): if the image scan fails, first try to fix
+  it (update the dependency in `uv.lock`, or rebuild on a newer base
+  image). Only if no fix is possible, propose an entry in
+  `.trivyignore.yaml` with reason and expiry date and ask for the
+  maintainer's OK; **new entries in `.trivyignore.yaml` need the
+  maintainer's OK** before merging. `aquasecurity/trivy-action` stays
+  pinned to a full commit SHA, never a tag (CVE-2026-33634).
 - **Do not pipe `gh` output** through `tail`, `head`, `grep` or similar, and
   do not hide its stderr: errors and hints from `gh` must stay visible.
 - **Small steps.** Commit after every working step (tests green, Ruff clean).

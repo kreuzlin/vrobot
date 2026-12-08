@@ -1,6 +1,7 @@
 # CI: lint and test every pull request (and the weekly/manual rebuilds);
 # build the production image for linux/amd64 (ADR 0006): on pull requests in
-# parallel with the tests (build only), on main build and push to GHCR.
+# parallel with the tests (build and scan with Trivy, ADR 0016), on main
+# build and push to GHCR.
 # A weekly scheduled run rebuilds main with a fresh base image so security
 # fixes in python:3.14-slim reach `latest` between merges (#32).
 
@@ -13,7 +14,8 @@ on:
   # Mondays 03:30 UTC. Scheduled runs always use the default branch.
   schedule:
     - cron: "30 3 * * 1"
-  # Manual rebuild, e.g. after an urgent base image fix.
+  # Manual rebuild on main without a code change, e.g. after an urgent base
+  # image fix or when the weekly Trivy scan found fixed packages (ADR 0016).
   workflow_dispatch:
 
 # Pull requests: a new push cancels the running check of the same PR.
@@ -89,9 +91,35 @@ jobs:
       - name: Tests
         run: uv run python manage.py test
 
-  # Pull requests: build only, to verify the Dockerfile on amd64. Runs at the
-  # same time as the tests (#50); nothing is pushed, so it needs no gate.
-  # The job name is a required check in the ruleset "protect main".
+  # The production Caddyfile must load with the Caddy version of
+  # compose.prod.yaml (e.g. after a Caddy upgrade). Placeholder addresses,
+  # no certificates: only parsing and adapting are checked (ADR 0016).
+  caddy:
+    name: Caddy config
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate deploy/Caddyfile
+        run: |
+          image=$(sed -n 's/^    image: \(caddy:.*\)$/\1/p' compose.prod.yaml)
+          echo "Caddy image: $image"
+          test -n "$image"
+          docker run --rm \
+            -e SITE_ADDRESS=example.test \
+            -e REDIRECT_ADDRESSES=www.example.test \
+            -e ROBOTS_TAG=all \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy.d:/etc/caddy/caddy.d:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  # Pull requests: build the image, to verify the Dockerfile on amd64, and
+  # scan it with Trivy (ADR 0016). Runs at the same time as the tests (#50);
+  # nothing is pushed. The job name is a required check in the ruleset
+  # "protect main", so a finding blocks the merge.
   image:
     name: Build image (linux/amd64)
     if: github.event_name == 'pull_request'
@@ -105,18 +133,47 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
+      # Changes once a day: rebuilds the layer with the OS security updates
+      # (Dockerfile, ADR 0016).
+      - name: Date for OS updates
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       # `pull` always fetches the current base image; a new base digest
-      # invalidates the layer cache.
+      # invalidates the layer cache. `load` puts the image into the runner's
+      # Docker under a local name for the scan below.
       - name: Build
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
           push: false
+          load: true
           pull: true
-          build-args: GIT_COMMIT=${{ github.sha }}
+          tags: local/vrobot:scan
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            OS_UPDATES_DATE=${{ steps.date.outputs.today }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # The branch must be up to date with main, so this is the code that
+      # lands. Fails on HIGH or CRITICAL vulnerabilities that have a fix, and
+      # on secrets baked into the image. Exceptions: .trivyignore.yaml, each
+      # with a reason and an expiry date (ADR 0016).
+      # Pinned to the full commit SHA, never a tag: the trivy-action tags
+      # were hijacked in March 2026 (CVE-2026-33634).
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.70.0
+          image-ref: local/vrobot:scan
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+          format: table
 
   # main (push, schedule, manual run on main): build and push to GHCR. Every
   # image that reaches the server (automatic deploy, ADR 0012) has been
@@ -158,6 +215,12 @@ jobs:
             type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
 
+      # Changes once a day: rebuilds the layer with the OS security updates
+      # (Dockerfile, ADR 0016).
+      - name: Date for OS updates
+        id: date
+        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
@@ -167,7 +230,9 @@ jobs:
           pull: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Shown by the website at /version.
-          build-args: GIT_COMMIT=${{ github.sha }}
+          # GIT_COMMIT is shown by the website at /version.
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            OS_UPDATES_DATE=${{ steps.date.outputs.today }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
