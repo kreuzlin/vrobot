@@ -260,6 +260,30 @@ afterwards. Note: the weekly rebuild overwrites `sha-<commit>` of the
 current commit with a newer base image; the automatic rollback uses the
 locally remembered image instead.
 
+### Small dependency updates
+
+Dependabot PRs that are *small updates* (CLAUDE.md, "Small dependency
+updates": patch or minor versions of the same major, only the files that
+belong to them, all checks green and not older than 24 hours) are merged
+without asking, by the maintainer's automatic update job or by Claude; a new
+version is proposed 3 days after its release (`cooldown` in
+`.github/dependabot.yml`; security updates at once). Before the merge the
+newest backup (`backups/vrobot-*.dump`) must be less than 24 hours old and no
+deploy (`/tmp/vrobot-deploy.lock`) or restore test (lock on `backups/`) may
+be running. The merge is installed automatically as above; afterwards:
+
+1. `/version` shows the merge commit;
+2. the content of the site is there (the text the uptime check looks for);
+3. the log of `web` since the deploy has no new error (`Traceback`,
+   `ERROR`, `CRITICAL`, an answer 5xx).
+
+If `scripts/deploy.sh` rolled back by itself, the update counts as failed.
+If check 2 or 3 fails, the previous build is pinned ("Rollback by hand"
+below: `IMAGE_TAG=sha-<previous commit>` in `.env`, `scripts/deploy.sh`).
+Either way the same version is not installed again and no further update is
+merged until the cause is solved: then fix forward or revert the update in a
+PR, set `IMAGE_TAG=latest` again and run `scripts/deploy.sh`.
+
 ### Keeping images and the host up to date
 
 - **App image** (`python:3.14-slim` base): CI rebuilds `main` every Monday
@@ -273,9 +297,9 @@ locally remembered image instead.
 - **Host**: `unattended-upgrades` installs security updates and reboots at
   05:00 when an update needs it (section 1). Docker starts the containers
   again (`restart: unless-stopped`).
-- **Not automatic**: new minor/major versions (e.g. `caddy:2.12`, the `uv`
-  version in the `Dockerfile`) arrive as Dependabot PRs on Mondays and are
-  merged by hand. Python minor versions (#42) and PostgreSQL major upgrades
+- **Dependabot PRs**: new minor/major versions (e.g. `caddy:2.12`, the `uv`
+  version in the `Dockerfile`) arrive as Dependabot PRs on Mondays; small
+  updates are merged without asking (above), the rest by hand. Python minor versions (#42) and PostgreSQL major upgrades
   (19, need a dump and restore, section 6) are excluded from Dependabot and
   done deliberately.
 - GitHub disables scheduled workflows after 60 days without repository

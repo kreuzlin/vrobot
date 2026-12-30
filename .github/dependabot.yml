@@ -1,5 +1,9 @@
-# Dependabot opens pull requests for new versions (#32). The maintainer
-# reviews and merges them like any other PR; CI runs on each.
+# Dependabot opens pull requests for new versions (#32); CI runs on each.
+# Small updates (patch and minor versions of the same major, only the files
+# that belong to them, all checks green) are merged without asking; the
+# maintainer reviews everything else (CLAUDE.md, "Small dependency updates").
+# A new version is proposed 3 days after its release (cooldown); security
+# updates do not wait.
 # Patch updates of the running images are pulled automatically on the server
 # (ADR 0012); these PRs cover new versions that need a change in the repo.
 
@@ -14,6 +18,8 @@ updates:
       interval: weekly
       day: monday
       timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
     groups:
       python:
         update-types: [minor, patch]
@@ -29,6 +35,8 @@ updates:
       interval: weekly
       day: monday
       timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]
@@ -40,6 +48,8 @@ updates:
       interval: weekly
       day: monday
       timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
     ignore:
       # New Python versions only once the Django LTS supports them (ADR 0013,
       # #42). Patch releases arrive through the weekly rebuild of the
@@ -54,6 +64,8 @@ updates:
       interval: weekly
       day: monday
       timezone: Europe/Zurich
+    cooldown:
+      default-days: 3
     ignore:
       # A PostgreSQL major upgrade needs a dump and restore (deployment.md).
       - dependency-name: postgres

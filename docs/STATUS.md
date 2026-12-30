@@ -4,10 +4,15 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-12-30 (PR "Remove the volume of the throwaway database after a restore test")_
+_Last updated: 2026-12-30 (PR "Merge small Dependabot updates without asking")_
 
 ## Live
 
+- **Small dependency updates** (since 2026-12-30): Dependabot PRs with only
+  patch or minor versions, only their own files and green checks are merged
+  without asking and installed automatically, then checked (version, content,
+  log); a failed one is rolled back (CLAUDE.md, docs/deployment.md section 4).
+  Dependabot waits 3 days after a release (cooldown), security updates not.
 - **https://vrobot.ch** – live on the new server since **2026-11-18**.
   `www.vrobot.ch` and `www2.vrobot.ch` redirect there (301); URLs of the old
   PHP site redirect to the new pages (`core/legacy.py`).
