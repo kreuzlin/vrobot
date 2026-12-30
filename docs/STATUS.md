@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-12-30 (PR "Add a restore test of the database dump"; Django 5.2.20 from #80)_
+_Last updated: 2026-12-30 (PR "Remove the volume of the throwaway database after a restore test")_
 
 ## Live
 
