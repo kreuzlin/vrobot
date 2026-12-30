@@ -72,7 +72,7 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
   - Push the branch and open a PR against `main` with `gh pr create`; the PR
     description (English) explains what changed and how it was tested.
   - The maintainer reviews and merges the PR. Do not merge PRs yourself
-    unless explicitly asked.
+    unless explicitly asked (small dependency updates excepted, see below).
   - `main` is protected by the ruleset "protect main" that only allows
     **squash merges**. The PR title becomes the commit message on `main`, so
     write it as a good commit subject (English, imperative, e.g. "Add events
@@ -100,6 +100,33 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
     is set (queued). Anything else means the merge did not happen – report
     it, do not wait.
   - If the PR is already merged, say so and skip the merge command.
+- **Small dependency updates – merged without asking** (maintainer's
+  decision, 2026-12-30). A Dependabot PR is a *small update* when all of
+  these hold:
+  - opened by Dependabot and changed by no one else (every commit by
+    `dependabot[bot]`);
+  - only patch or minor versions within the same major version; Django only
+    within 5.2, no new Python minor version, no new PostgreSQL major version;
+  - only the files that belong to the update: `pyproject.toml` and
+    `uv.lock`, the `FROM` lines of the Dockerfiles, the `image:` lines of the
+    compose files, the version of an action (`uses:`) in the workflows;
+  - no migration, no new entry in `.trivyignore.yaml`, no other change to
+    scripts or workflows, no secrets;
+  - all checks green, not older than 24 hours, on the current `main`.
+
+  A small update is merged (squash) without asking – by the maintainer's
+  automatic update job or by Claude – and installed the normal way
+  (automatically within a minute after CI has pushed the image, see
+  "Deploys are automatic" below), only when the newest backup is less than 24 hours old and no
+  deploy or restore test is running. Afterwards the version (`/version`
+  shows the merge commit), the content of the site and the log (no new
+  errors) are checked. If a check fails, the previous version is started
+  again (`IMAGE_TAG=sha-<previous commit>` in `.env`, then `scripts/deploy.sh`,
+  docs/deployment.md "Rollback by hand"; automatic app deploys stop until
+  it is set back to `latest` once the cause is solved), the same version is not tried again and no further update
+  is installed until the cause is solved. Dependabot PRs do not update
+  `docs/STATUS.md`. Everything else – a new major version, red checks, any
+  other change – waits for the maintainer as before.
 - **Trivy findings** (ADR 0016): if the image scan fails, first try to fix
   it (update the dependency in `uv.lock`, or rebuild on a newer base
   image). Only if no fix is possible, propose an entry in
@@ -119,7 +146,7 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
 - Keep docs in sync: model changes → `docs/data-model.md`, architecture or
   operations changes → `docs/architecture.md`, fundamental decisions → new ADR
   in `docs/decisions/`.
-- **Every PR updates `docs/STATUS.md`**: at least "Last updated", plus what
+- **Every PR updates `docs/STATUS.md`** (Dependabot PRs excepted): at least "Last updated", plus what
   the PR changes (state, open issues, next steps). Work done directly on the
   server (content, `.env`, deploys) is recorded there too, in the next PR.
 - Open work is tracked as GitHub issues (labels `ops`, `content`, `bug`,
