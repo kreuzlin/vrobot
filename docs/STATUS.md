@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-12-08 (PR "Scan images with Trivy in CI and weekly")_
+_Last updated: 2026-12-30 (PR "Add a restore test of the database dump"; Django 5.2.20 from #80)_
 
 ## Live
 
@@ -27,7 +27,7 @@ _Last updated: 2026-12-08 (PR "Scan images with Trivy in CI and weekly")_
 | App | `/srv/vrobot` (git checkout), `compose.prod.yaml`: `db` (PostgreSQL 18), `web` (GHCR image, Gunicorn), `caddy` (HTTPS) |
 | Secrets | `/srv/vrobot/.env` on the server only |
 | Deploy | Automatic: cron `scripts/auto-update.sh` (every minute for `web`, daily for all images) runs `scripts/deploy.sh`; log `journalctl -t vrobot-update` |
-| Backups | cron 02:00 `scripts/backup-db.sh` (14 days in `backups/`), UpCloud backup daily 02:15 UTC |
+| Backups | cron 02:00 `scripts/backup-db.sh` (14 days in `backups/`), UpCloud backup daily 02:15 UTC; restore test `scripts/test-restore.sh` (database only; passed 2026-12-30, docs/deployment.md section 6) |
 | Cron | 02:00 backup, 03:00 `delete_old_contact_messages`, 20:00 `send_suspicious_digest`, every minute / 05:30 `auto-update.sh` |
 | Mail | Hostpoint SMTP, sender `mail@vrobot.ch`; contact form recipient set in the server `.env` |
 | DNS | Hostpoint (`vrobot.ch`, `www`, `www2` → server; MX and mail records unchanged) |
@@ -225,9 +225,20 @@ Runbook: [`deployment.md`](deployment.md). Architecture:
   with the maintainer's OK. Currently none.
 - Decision: ADR 0016 (same approach as checkermint's ADR 0024).
 
+## Dependency update and restore test (2026-12-30, #80, #81)
+
+- #80 (Dependabot): Django 5.2.19 → 5.2.20, Markdown 3.11.4, Ruff 0.17.7. The
+  Trivy scan had started to fail on Django 5.2.19. Deployed automatically;
+  `/version`, the home page, `/ueber-uns/`, a post with an image and the
+  admin sign-in page answered correctly afterwards, no errors in the log.
+- #81: `scripts/test-restore.sh` restores the newest dump into a throwaway
+  PostgreSQL container and compares the rows per table with the live
+  database (docs/deployment.md section 6).
+
 ## Python version (2026-11-21)
 
-- Production runs Python 3.14 (3.14.10 live) with Django 5.2.19. We stay
+- Production runs Python 3.14 (3.14.10 live) with Django 5.2.20 (since
+  2026-12-30, Dependabot #80, which the Trivy scan required). We stay
   on 3.14 until the Django LTS officially supports 3.15 (ADR 0013): Django
   5.2.19 declares 3.10–3.14, only Django 6.1 declares 3.15. Decide at the
   latest before 3.14 leaves bugfix support (autumn 2027).
