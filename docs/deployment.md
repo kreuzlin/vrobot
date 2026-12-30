@@ -326,6 +326,24 @@ after the dump (ADR 0008) and before the automatic reboot at 05:00.
 - Uploaded files live in the Docker volume `vrobot_media`; the UpCloud
   backup of the disk covers them.
 
+**Restore test** (changes nothing on the live site):
+
+```bash
+cd /srv/vrobot && scripts/test-restore.sh   # newest dump; or give a dump as argument
+```
+
+It restores the dump into a throwaway PostgreSQL container of the same
+image as the live database (no network, at most 256 MB of memory) and
+compares the rows of every table with the live database. `django_session` is left out:
+a visit can start a session.
+Uploaded files are not in the dump and
+not compared. The container and the temporary files are removed in every case,
+also after an error, Ctrl-C or a lost connection. The last line must read
+`Restore matches the live database: yes` (exit code 0); differences are
+printed above it. Changes made since the dump show up as differences.
+Tested on 2026-12-30: 15 tables, 191 rows, about 3 s; a truncated dump and a dump with one row
+less were both reported.
+
 Restore a dump into the running database:
 
 ```bash
