@@ -8,7 +8,7 @@ name=vrobot-rehearsal
 docker build -q -t "$name" .
 docker rm -f -v "$name" >/dev/null 2>&1 || true
 # Privileged for its own Docker; volumes, because overlayfs does not work on itself.
-docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp \
+docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:mode=1777 \
     -v /var/lib/docker -v /var/lib/containerd "$name"
 for _ in $(seq 60); do
     docker exec "$name" systemctl is-active docker ssh.socket cron >/dev/null 2>&1 && break

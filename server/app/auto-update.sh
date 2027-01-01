@@ -47,10 +47,12 @@ $(docker inspect -f '{{.Config.Image}} {{index .Config.Labels "com.docker.compos
 EOF
   latest=$(docker image inspect --platform "$platform" -f '{{.Id}}' "$ref")
   [ "$latest" != "$current" ] || continue
+  tag=$(docker image inspect -f '{{.Id}}' "$ref")
+  [ "$tag" != "$current" ] || continue # Compose 2.40 stores the index
   # An image that failed and was rolled back (deploy.sh) is not
   # retried; the next new image from CI is. deploy-failed lists tag IDs.
   if [ -f deploy-failed ] &&
-    grep -qx "$ref $(docker image inspect -f '{{.Id}}' "$ref")" deploy-failed; then
+    grep -qx "$ref $tag" deploy-failed; then
     continue
   fi
   reason="$reason $ref:new-image"
