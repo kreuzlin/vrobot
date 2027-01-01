@@ -296,7 +296,14 @@ job asks for it.
   are applied automatically (PostgreSQL restarts for a few seconds).
 - **Host**: `unattended-upgrades` installs security updates and reboots at
   05:00 when an update needs it (section 1). Docker starts the containers
-  again (`restart: unless-stopped`).
+  again (`restart: unless-stopped`). Updates of Docker itself come the same
+  way (`server/apt/53-docker-updates`); the site is away for some seconds then.
+- **Weekly look**: `security-agent` (`server/security-agent/`, a copy, the
+  original is kept by the maintainer) lists on Sunday night what is installed
+  and lets Lynis look at the settings of Linux. It only reads and opens no
+  port; the maintainer's monitoring fetches the result with
+  `security-agent show` over SSH. Results and open points never go into this
+  repository, it is public.
 - **Dependabot PRs**: new minor/major versions (e.g. `caddy:2.12`, the `uv`
   version in the `Dockerfile`) arrive as Dependabot PRs on Mondays; small
   updates are merged without asking (above), the rest by hand. Python minor

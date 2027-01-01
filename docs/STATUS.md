@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2027-01-01 (PR "Close the old logins of the server")_
+_Last updated: 2027-01-01 (PR "Look at the server once a week, update Docker by itself")_
 
 ## Live
 
@@ -43,7 +43,7 @@ _Last updated: 2027-01-01 (PR "Close the old logins of the server")_
 | DNS | Hostpoint (`vrobot.ch`, `www`, `www2` → server; MX and mail records unchanged) |
 | Hostpoint web hosting | Kept for other purposes – not used by the website, do not cancel (#25 closed) |
 | CI | GitHub Actions: lint + tests on PRs (image build in parallel), `linux/amd64` image to `ghcr.io/kreuzlin/vrobot` (`latest`, `sha-<commit>`) on `main` without a second test run; PR branches must be up to date; runs on `main` are queued, never cancelled; weekly rebuild Mondays 03:30 UTC with a fresh base image; Trivy scan of every PR image (required check) and weekly scan of the live images Mondays 05:17 UTC (ADR 0016); job "Caddy config" on PRs |
-| Updates | App image rebuilt weekly by CI and deployed automatically; `caddy:2.11` / `postgres:18` patches pulled daily; host: `unattended-upgrades` with reboot at 05:00 when needed |
+| Updates | App image rebuilt weekly by CI and deployed automatically; `caddy:2.11` / `postgres:18` patches pulled daily; host: `unattended-upgrades` (with Docker) with reboot at 05:00 when needed; weekly look at packages and settings (docs/deployment.md section 5) |
 | Dependencies | Dependabot: weekly PRs (uv, GitHub Actions, Dockerfile, Compose images); security updates, secret scanning and push protection enabled |
 
 Runbook: [`deployment.md`](deployment.md). Architecture:

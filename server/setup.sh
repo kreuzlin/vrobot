@@ -30,9 +30,11 @@ put() {
         changed=yes
     fi
 }
-access() {
+access() { told bash "$here/access/access.sh" "$@"; }
+# told <command>...: run it; its lines "changed: ..." go to the others.
+told() {
     local output line
-    output=$(bash "$here/access/access.sh" "$@")
+    output=$("$@")
     while read -r line; do
         case "$line" in
             "changed: "*) changes+=("${line#changed: }") ;;
@@ -180,6 +182,11 @@ if [ "$moving" = yes ]; then
     touch "$kept/moved"
     changes+=("$old for root only")
 fi
+
+# --- Updates of Docker by themselves, and the weekly look at what is installed and at the settings
+# (docs/deployment.md, section "Keeping images and the host up to date"). Its results stay on the server and go to the maintainer.
+put "$here/apt/53-docker-updates" /etc/apt/apt.conf.d/53-docker-updates 644
+told bash "$here/security-agent/install.sh" vrobot adm
 
 # --- Last, with the site running: no way to root besides linard and petrus.
 access strip
