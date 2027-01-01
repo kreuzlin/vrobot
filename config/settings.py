@@ -184,7 +184,7 @@ CONTACT_PUBLIC_EMAIL = env(
 )
 # Public address of the site, for links in mails sent outside a request.
 SITE_URL = env("SITE_URL", default="https://vrobot.ch").rstrip("/")
-# Who gets mail when a deploy fails or is rolled back (scripts/deploy.sh,
+# Who gets mail when a deploy fails or is rolled back (server/app/deploy.sh,
 # `manage.py notify_deploy`).
 DEPLOY_ALERT_RECIPIENTS = env.list("DEPLOY_ALERT_RECIPIENTS", default=[])
 # Contact messages older than this are deleted by

@@ -1,0 +1,15 @@
+# The jobs of vrobot.ch (docs/deployment.md, section 6), as vrobot-run. Installed
+# by server/setup.sh as /etc/cron.d/vrobot. Times: Europe/Zurich.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=""
+# Database dump before the UpCloud backup, nightly 02:00
+0 2 * * * vrobot-run /usr/local/lib/vrobot/backup-db.sh 2>&1 | logger -t vrobot-backup
+# Delete old contact messages (data protection), daily 03:00
+0 3 * * * vrobot-run /usr/local/lib/vrobot/manage.sh delete_old_contact_messages 2>&1 | logger -t vrobot-cron
+# Digest of suspicious contact messages held back (ADR 0014), daily 20:00
+0 20 * * * vrobot-run /usr/local/lib/vrobot/manage.sh send_suspicious_digest 2>&1 | logger -t vrobot-digest
+# Automatic deploy of new app images (ADR 0012), every minute
+* * * * * vrobot-run /usr/local/lib/vrobot/auto-update.sh web 2>&1 | logger -t vrobot-update
+# All images incl. caddy and postgres, daily 05:30 (after a possible reboot)
+30 5 * * * vrobot-run /usr/local/lib/vrobot/auto-update.sh 2>&1 | logger -t vrobot-update

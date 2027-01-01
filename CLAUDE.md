@@ -71,8 +71,10 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
     `docs/…`, `chore/…`).
   - Push the branch and open a PR against `main` with `gh pr create`; the PR
     description (English) explains what changed and how it was tested.
-  - The maintainer reviews and merges the PR. Do not merge PRs yourself
-    unless explicitly asked (small dependency updates excepted, see below).
+  - Claude merges the PR itself once CI is green, without asking. Ask the
+    maintainer once, early, only for what nobody has decided yet and what is
+    irreversible or a matter of trust: deleting data, costs, messages to third
+    parties, new rights, changes that weaken a control, check, alert or backup.
   - `main` is protected by the ruleset "protect main" that only allows
     **squash merges**. The PR title becomes the commit message on `main`, so
     write it as a good commit subject (English, imperative, e.g. "Add events
@@ -89,7 +91,7 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
     `gh pr update-branch <N>`; CI runs again and auto-merge then merges.
   - Repository settings: **auto-merge is allowed** and **head branches are
     deleted automatically** after the merge.
-- **Merging (only when asked):**
+- **Merging:**
   - Use `gh pr merge <N> --squash --auto`. With green checks GitHub merges
     right away; otherwise the PR is queued and merges once the checks pass.
     If it fails with "Pull request is in clean status", the PR is mergeable
@@ -121,12 +123,12 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
   deploy or restore test is running. Afterwards the version (`/version`
   shows the merge commit), the content of the site and the log (no new
   errors) are checked. If a check fails, the previous version is started
-  again (`IMAGE_TAG=sha-<previous commit>` in `.env`, then `scripts/deploy.sh`,
-  docs/deployment.md "Rollback by hand"; automatic app deploys stop until
-  it is set back to `latest` once the cause is solved), the same version is not tried again and no further update
+  again (`vrobot rollback`, docs/deployment.md "Rollback by hand"; automatic app
+  deploys stop until `vrobot update`, once the cause is solved), the same version is not tried again and no further update
   is installed until the cause is solved. Dependabot PRs do not update
   `docs/STATUS.md`. Everything else – a new major version, red checks, any
-  other change – waits for the maintainer as before.
+  other change – is no small update and goes the normal way ("Merging"). An update
+  of an image in `server/app/compose.yaml` is live only after `pam deploy vrobot`.
 - **Trivy findings** (ADR 0016): if the image scan fails, first try to fix
   it (update the dependency in `uv.lock`, or rebuild on a newer base
   image). Only if no fix is possible, propose an entry in
@@ -155,11 +157,33 @@ Rationale lives in `docs/decisions/`. To deviate, write a new ADR first.
   pushed the image for a merge commit, the server deploys it. After a merge,
   check `https://vrobot.ch/version`; if it still shows the old commit after
   5 minutes, look at the log (`journalctl -t vrobot-update`, see
-  `docs/deployment.md`). `scripts/deploy.sh` can still be run by hand.
+  `docs/deployment.md`) and run `vrobot update`.
+
+## Code and machine (ADR 0017)
+
+- **Without approval:** the site. Merging to `main` deploys it; on the server
+  (`ssh vrobot`, user `claude`) the fixed commands `vrobot status`, `update`,
+  `rollback`, `restore-test` and `logs web|caddy|db`, and reading `journalctl`.
+- **With the maintainer's approval, each time:** the machine. Everything in
+  `server/` (Compose file, Caddyfile, scripts, jobs, SSH, accounts) comes to the
+  server only with `pam deploy vrobot --reason "..."` after the merge; packages,
+  settings and anything else as root with `pam run vrobot`. Never by hand.
+- A PR that changes `server/` is rehearsed first (`tools/rehearsal/`) and names the
+  way back. After the deploy, `tree` in `vrobot status` must be
+  `git rev-parse origin/main:server`.
+- Claude never uses the accounts `linard` and `vrobot-run` and never reads
+  `/etc/vrobot/env` or a dump, not even through an approved script. Giving `claude`
+  another command, a group, `sudo` or a container more rights is a new right: only
+  with the maintainer's yes.
+- If something goes wrong: first get the site back (`vrobot rollback`, or
+  `pam deploy vrobot <commit before>`), then look for the cause.
+- **This repository is public.** No weaknesses, no addresses of private networks, no
+  reports and nothing about other machines of the maintainer in files, commits, PRs
+  and issues.
 
 ## Secrets
 
-- Secrets only in `.env` (never committed). The repo contains only
+- Secrets only in `.env`, on the server in `/etc/vrobot/env` (never committed). The repo contains only
   `.env.example` with placeholders and comments.
 - Every new environment variable is documented in `.env.example` at the same time.
 - No passwords, tokens or personal data in code, tests, fixtures or docs.
@@ -208,5 +232,5 @@ uv run ruff format .
 
 - Inside the container use `python manage.py`, not `uv run` (the venv is
   at `/opt/venv` and on `PATH`; `uv run` would try to sync dev dependencies).
-- `compose.yaml` is the development setup; `compose.prod.yaml` is production
+- `compose.yaml` is the development setup; `server/app/compose.yaml` is production
   (Caddy + GHCR image, see `docs/deployment.md`).

@@ -1,0 +1,9 @@
+# The fixed commands of claude on this server, one by one: these arguments and no
+# others, as vrobot-run, never as root. Installed as /etc/sudoers.d/vrobot.
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot status
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot update
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot rollback
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot restore-test
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs web
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs caddy
+claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs db

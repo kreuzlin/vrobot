@@ -1,37 +1,41 @@
-#!/bin/sh
-# Deploy the latest images on the production server (run from the repo
-# checkout, e.g. /srv/vrobot); see docs/deployment.md, section 4.
+#!/bin/bash
+# Start the newest images on the production server; docs/deployment.md, section 4.
 #
 #   1. Remember the image of every running container
-#      (local tag vrobot-previous:<service>, list in .deploy-previous).
-#   2. git pull, pull all images, migrate, start the new containers.
+#      (local tag vrobot-previous:<service>, list in deploy-previous).
+#   2. Pull all images, migrate, start the containers that changed.
 #   3. Check the site through Caddy on this server: /version must report the
 #      commit of the web image, the home page must answer.
 #   4. If step 2 or 3 fails: start the remembered images again (rollback),
-#      record the failed images in .deploy-failed (scripts/auto-update.sh
-#      does not retry them) and mail DEPLOY_ALERT_RECIPIENTS.
+#      record the failed images in deploy-failed (auto-update.sh does not retry
+#      them) and mail DEPLOY_ALERT_RECIPIENTS.
 #
-# Environment: IMAGE_TAG=sha-<commit> pins a build (rollback by hand);
-# DEPLOY_NO_PULL=1 skips pulling images (deliberate rollback test).
+# It never fetches code: compose.yaml, the Caddyfile and these scripts come with
+# a deploy of the machine (ADR 0017), and the version from the file pin.
+#
+# Environment: DEPLOY_NO_PULL=1 skips pulling images; RECREATE="caddy ..." starts
+# these containers anew even if nothing else changed (a new Caddyfile).
 set -eu
-# The whole script is one block, so sh has read all of it before
-# `git pull` can replace the file.
+# The whole script is one block, so bash has read all of it before a deploy of
+# the machine can replace the file.
 {
-cd "$(dirname "$0")/.."
+# shellcheck source=server/app/common.sh
+. /usr/local/lib/vrobot/common.sh
+# Whoever started it may go away: a deploy is always finished.
+trap '' HUP PIPE
 
-compose() { docker compose -f compose.prod.yaml "$@"; }
 log() { echo "deploy: $*"; }
 
-PREVIOUS=.deploy-previous
-FAILED=.deploy-failed
-ALERTED=.deploy-alert
+PREVIOUS=deploy-previous
+FAILED=deploy-failed
+ALERTED=deploy-alert
 CHECK_TRIES=12   # x 5 s
 CHECK_DELAY=5
 
-# One deploy at a time: wait for a running one (scripts/auto-update.sh holds
-# the lock itself and sets DEPLOY_LOCKED).
+# One deploy at a time: wait for a running one (whoever holds the
+# lock already sets DEPLOY_LOCKED).
 if [ -z "${DEPLOY_LOCKED:-}" ]; then
-  exec 9>/tmp/vrobot-deploy.lock
+  exec 9>"$DEPLOY_LOCK"
   flock 9
 fi
 
@@ -108,7 +112,7 @@ notify() {
     log "mail already sent for this failure: $1"
     return 0
   fi
-  text=$(printf '%s\n\nServer: %s\nZeit: %s\nLog: journalctl -t vrobot-update (automatisch) oder Ausgabe von scripts/deploy.sh\nAnleitung: docs/deployment.md, Abschnitt 4\n' \
+  text=$(printf '%s\n\nServer: %s\nZeit: %s\nLog: journalctl -t vrobot-update (automatisch) oder Ausgabe des Befehls\nAnleitung: docs/deployment.md, Abschnitt 4\n' \
     "$body" "$(hostname)" "$(date '+%Y-%m-%d %H:%M:%S %Z')")
   # The running web container sends it (after a rollback: the old version);
   # fall back to a one-off container of the configured image.
@@ -168,8 +172,8 @@ Der automatische Deploy ist fehlgeschlagen: $what.
 
 Auch der Rollback auf die vorherige Version hat die Website NICHT wieder
 erreichbar gemacht. Bitte sofort auf dem Server prüfen:
-  cd /srv/vrobot && docker compose -f compose.prod.yaml ps
-  docker compose -f compose.prod.yaml logs --tail 100 web caddy
+  vrobot status
+  vrobot logs web
 
 Betroffene Images:
 $(cat "$FAILED")
@@ -187,39 +191,16 @@ for service in $(compose ps --services --status running); do
   echo "$service $id" >>"$PREVIOUS"
 done
 
-# 2. Update. Failing before anything was restarted: nothing to roll back.
-# Both failures below are mailed with their actual cause (once per failure
-# until a deploy succeeds, see notify); network outages count too.
-if ! pull_out=$(git pull --ff-only 2>&1); then
-  printf '%s\n' "$pull_out"
-  log "git pull failed, nothing changed"
-  if [ -n "$(git status --porcelain)" ] ||
-    ! git merge-base --is-ancestor HEAD '@{upstream}' 2>/dev/null; then
-    cause=$(printf 'Ursache: Der Checkout in /srv/vrobot hat lokale Änderungen oder eigene\nCommits. Automatische Deploys bleiben blockiert, bis das behoben ist.\n\ngit status:\n%s\n\nMeldung von git pull:\n%s' \
-      "$(git status --short --branch)" "$pull_out")
-  else
-    cause=$(printf 'Ursache: git pull ist fehlgeschlagen, der Checkout ist sauber (GitHub oder\nDNS nicht erreichbar?). Der nächste automatische Lauf versucht es erneut.\n\nFehlermeldung von git pull:\n%s' \
-      "$pull_out")
-  fi
-  notify "Deploy fehlgeschlagen: git pull" <<EOF
-scripts/deploy.sh konnte den Repo-Stand auf dem Server nicht aktualisieren
-(git pull --ff-only). Es wurde nichts verändert, die bisherige Version läuft
-weiter.
-
-$cause
-EOF
-  exit 1
-fi
-printf '%s\n' "$pull_out"
+# 2. Update. A failed pull changes nothing; it is mailed with its cause (once
+# per failure until a deploy succeeds, see notify); network outages count too.
 if [ -z "${DEPLOY_NO_PULL:-}" ]; then
   # All images: web (app), caddy (patch releases of the pinned minor tag) and
   # db (PostgreSQL 18.x minor updates; a major upgrade needs dump/restore).
-  # A failed pull changes nothing; it is mailed with the error message.
   if ! pull_out=$(compose pull 2>&1); then
     printf '%s\n' "$pull_out"
     log "pull failed, nothing changed"
     notify "Deploy fehlgeschlagen: Image-Pull" <<EOF
-scripts/deploy.sh konnte die Images nicht herunterladen (docker compose pull).
+Die Images konnten nicht heruntergeladen werden (docker compose pull).
 Es wurde nichts verändert, die bisherige Version läuft weiter. Der nächste
 automatische Lauf versucht es erneut.
 
@@ -235,11 +216,20 @@ compose up -d db || rollback "Start der Datenbank fehlgeschlagen"
 compose run --rm web python manage.py migrate --noinput ||
   rollback "Migration fehlgeschlagen"
 compose up -d --remove-orphans || rollback "Start der Container fehlgeschlagen"
+if [ -n "${RECREATE:-}" ]; then
+  # shellcheck disable=SC2086
+  compose up -d --no-deps --force-recreate $RECREATE || rollback "Start der Container fehlgeschlagen"
+fi
 
 # 3. Check the site.
 check_site || rollback "Website antwortet nach dem Update nicht korrekt"
 
 rm -f "$FAILED" "$ALERTED"
+commit=$(expected_commit)
+if [ "$(tail -n 1 "$LIVE" 2>/dev/null || true)" != "$commit" ]; then
+  { tail -n 19 "$LIVE" 2>/dev/null || true; echo "$commit"; } >"$LIVE.new"
+  mv "$LIVE.new" "$LIVE"
+fi
 docker image prune -f
 compose ps
 exit

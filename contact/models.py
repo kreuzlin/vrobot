@@ -22,7 +22,7 @@ class ContactMessage(models.Model):
         ),
     )
     # db_default on the new fields: an image rolled back after this migration
-    # (scripts/deploy.sh) can still insert messages without them.
+    # (server/app/deploy.sh) can still insert messages without them.
     suspicious = models.BooleanField(
         "Verdächtig",
         default=False,

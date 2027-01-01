@@ -18,7 +18,10 @@ Everything runs via Docker Compose on an UpCloud server (Ubuntu 26.04 LTS, x86_6
 | `web`   | Django app running under Gunicorn                                     |
 | `db`    | PostgreSQL, data on a named volume                                    |
 
-Volumes: `postgres_data`, `media`, `static`, `caddy_data` (certificates).
+Volumes: `postgres_data`, `media`, `caddy_data` (certificates), `caddy_config`.
+
+What runs the site (`server/`) and the site itself (the image) reach the server on
+two ways, with different rights: ADR 0017, [`deployment.md`](deployment.md).
 
 ## Django structure (planned)
 
@@ -165,8 +168,9 @@ development Django serves them (`DEBUG` only); in production Caddy does.
   time; runs as non-root user `app`; default command is Gunicorn on port 8000.
 - `compose.yaml` (development): `db` (PostgreSQL 18, volume `postgres_data`)
   and `web` (bind-mounted source, `migrate` + `runserver` on start).
-- `compose.prod.yaml` (production): `db`, `web` (GHCR image, Gunicorn, not
-  published) and `caddy` (ports 80/443, config `deploy/Caddyfile`).
+- `server/app/compose.yaml` (production): `db`, `web` (GHCR image, Gunicorn, not
+  published) and `caddy` (ports 80/443, config `server/app/Caddyfile`); none as
+  root, all without capabilities and with a read-only image (ADR 0017).
   Volumes: `postgres_data`, `media` (shared read-only with Caddy),
   `caddy_data` (certificates), `caddy_config`.
 - Static files: served by Django via **WhiteNoise** (hashed file names,
@@ -189,8 +193,9 @@ development Django serves them (`DEBUG` only); in production Caddy does.
      vulnerabilities and secrets in the image fail the required check;
      exceptions only in `.trivyignore.yaml` with reason, expiry date and the
      maintainer's OK (ADR 0016);
-   - pull requests: job "Caddy config" validates `deploy/Caddyfile` with the
-     Caddy image of `compose.prod.yaml` (not a required check);
+   - pull requests: job "Caddy config" checks `server/`: the scripts with
+     ShellCheck, the Compose file, the rules for sudo and the Caddyfile with the
+     Caddy image of the Compose file (not a required check);
    - push to `main` (i.e. after a merge): job "Publish image (linux/amd64)"
      builds and pushes the image to GHCR as
      `ghcr.io/kreuzlin/vrobot:sha-<commit>` and `:latest`;
@@ -209,13 +214,13 @@ development Django serves them (`DEBUG` only); in production Caddy does.
      `main` are queued instead, so `latest` is pushed in merge order and each
      merge gets its `sha-<commit>` image (except a pending run replaced by a
      newer one when three or more merges happen within minutes).
-2. On the server: `scripts/auto-update.sh` (cron, every minute for `web`,
-   daily for all images) runs `scripts/deploy.sh` when a newer image is
+2. On the server: `auto-update.sh` (cron, every minute for `web`,
+   daily for all images) runs `deploy.sh` when a newer image is
    available (ADR 0012). `deploy.sh` checks the site afterwards and rolls
    back to the previously running images on failure, with an alert mail to
-   `DEPLOY_ALERT_RECIPIENTS` (`manage.py notify_deploy`). `deploy.sh` pulls the repo and all images (`web`,
+   `DEPLOY_ALERT_RECIPIENTS` (`manage.py notify_deploy`). `deploy.sh` pulls the images (`web`,
    `caddy`, `db`), runs `migrate`, then restarts the containers. Rollback:
-   `IMAGE_TAG=sha-<commit>`.
+   `vrobot rollback`. Files of the machine come only with `pam deploy vrobot`.
    Step by step: [`deployment.md`](deployment.md).
 
 Locally (Apple Silicon) the image is built natively for `arm64`; the server
@@ -237,25 +242,24 @@ merged like any other.
 - **Test phase:** the new site runs on `www2.vrobot.ch` (A record at
   Hostpoint pointing to the UpCloud server). Caddy sends
   `X-Robots-Tag: noindex` there so it is not indexed. No Basic Auth (decided
-  by the maintainer); the snippet mechanism in `deploy/caddy.d/` stays
-  available if that changes.
+  by the maintainer).
 - **Cutover:** main address `https://vrobot.ch`; `www` and `www2` redirect
   there (Caddy). Old PHP URLs (`about.php`, `engage.php`, `agenda.php`,
   `contact.php`, `index.php`, `post.php?ID=…`, `attachments/…`,
   `python/public/…`) redirect to the new pages (`core/legacy.py`). Caddy sends
   HSTS for one year (no `includeSubDomains`, so mail hosts are unaffected).
-  Steps: `docs/deployment.md`, "Go-live".
+  Done on 2026-11-18.
 
 ## Scheduled jobs (production)
 
 - daily: `python manage.py delete_old_contact_messages`
-- nightly: `scripts/backup-db.sh` (`pg_dump`, custom format, kept 14 days in
-  `backups/`) before the UpCloud backup (ADR 0008)
-- every minute / daily: `scripts/auto-update.sh` (automatic deploy,
+- nightly: `backup-db.sh` (`pg_dump`, custom format, kept 14 days in
+  `/var/lib/vrobot/backups`) before the UpCloud backup (ADR 0008)
+- every minute / daily: `auto-update.sh` (automatic deploy,
   ADR 0012); log in syslog (`journalctl -t vrobot-update`)
 - host: `unattended-upgrades`, automatic reboot at 05:00 when required
 
-Crontab: see [`deployment.md`](deployment.md).
+`server/cron/vrobot`: see [`deployment.md`](deployment.md), section 6.
 
 ## Content migration from the old site
 

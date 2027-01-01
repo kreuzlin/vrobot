@@ -1,6 +1,6 @@
 # Weekly Trivy scan of the images that run on the server (ADR 0016): the
-# `latest` app image from GHCR and the public images of compose.prod.yaml
-# (Caddy terminates TLS for the site; PostgreSQL holds the data). Pull
+# `latest` app image from GHCR and the public images of
+# server/app/compose.yaml (Caddy terminates TLS for the site; PostgreSQL holds the data). Pull
 # requests already scan our own image before it is merged; this run catches
 # vulnerabilities that are found later in images that are already live.
 # A failed run is the signal: GitHub notifies the maintainer, and the fix is
@@ -13,7 +13,7 @@ on:
   schedule:
     # Mondays 05:17 UTC: after the weekly rebuild in ci.yml (03:30 UTC) has
     # pushed a fresh `latest`, and after the server's daily pull of caddy and
-    # postgres (scripts/auto-update.sh), before the working day in
+    # postgres (server/app/auto-update.sh), before the working day in
     # Switzerland.
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
       matrix:
         image:
           - ghcr.io/kreuzlin/vrobot:latest
-          # Same tags as compose.prod.yaml; keep them in step.
+          # Same tags as server/app/compose.yaml; keep them in step.
           - caddy:2.11
           - postgres:18
 

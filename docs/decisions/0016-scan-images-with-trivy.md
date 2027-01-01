@@ -9,7 +9,7 @@
 The production image is built in GitHub Actions (ADR 0006) from
 `python:3.14-slim` plus the Python packages in `uv.lock`; on the server it
 runs next to the public images `caddy:2.11` (TLS for the site) and
-`postgres:18` (`compose.prod.yaml`). Until now nothing checked these images
+`postgres:18` (`compose.prod.yaml`, since ADR 0017 `server/app/compose.yaml`). Until now nothing checked these images
 for known vulnerabilities, neither before a merge nor later, when a
 vulnerability is published for a package that is already live. The weekly
 rebuild (#32) and the daily pull of `caddy` and `postgres` on the server

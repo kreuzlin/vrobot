@@ -4,14 +4,19 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2026-12-30 (PR "Merge small Dependabot updates without asking")_
+_Last updated: 2027-01-01 (PR "Keep the code of the site and the machine apart")_
 
 ## Live
+
+- **Code and machine apart** (since 2027-01-01, ADR 0017): new versions of the site
+  go live by themselves as before; everything in `server/` is installed with
+  `pam deploy vrobot`, approved by the maintainer. The server has no checkout any
+  more. Claude Code uses `ssh vrobot vrobot status|update|rollback|restore-test|logs`.
 
 - **Small dependency updates** (since 2026-12-30): Dependabot PRs with only
   patch or minor versions, only their own files and green checks are merged
   without asking and installed automatically, then checked (version, content,
-  log); a failed one is rolled back (CLAUDE.md, docs/deployment.md section 4).
+  log); a failed one is rolled back (`vrobot rollback`; CLAUDE.md, docs/deployment.md section 4).
   Dependabot waits 3 days after a release (cooldown), security updates not.
 - **https://vrobot.ch** – live on the new server since **2026-11-18**.
   `www.vrobot.ch` and `www2.vrobot.ch` redirect there (301); URLs of the old
@@ -28,12 +33,12 @@ _Last updated: 2026-12-30 (PR "Merge small Dependabot updates without asking")_
 | What | Where |
 |---|---|
 | Server | UpCloud, Ubuntu 26.04, `212.147.228.149` / `2a04:3542:1000:910:9010:e8ff:fe50:1f67`, time zone Europe/Zurich |
-| Access | `ssh deploy@212.147.228.149` (key only, no root login, passwordless sudo) |
-| App | `/srv/vrobot` (git checkout), `compose.prod.yaml`: `db` (PostgreSQL 18), `web` (GHCR image, Gunicorn), `caddy` (HTTPS) |
-| Secrets | `/srv/vrobot/.env` on the server only |
-| Deploy | Automatic: cron `scripts/auto-update.sh` (every minute for `web`, daily for all images) runs `scripts/deploy.sh`; log `journalctl -t vrobot-update` |
-| Backups | cron 02:00 `scripts/backup-db.sh` (14 days in `backups/`), UpCloud backup daily 02:15 UTC; restore test `scripts/test-restore.sh` (database only; passed 2026-12-30, docs/deployment.md section 6) |
-| Cron | 02:00 backup, 03:00 `delete_old_contact_messages`, 20:00 `send_suspicious_digest`, every minute / 05:30 `auto-update.sh` |
+| Access | Accounts `linard` (maintainer) and `claude` (no `sudo`, no Docker; fixed commands only); docs/deployment.md, "Overview" |
+| App | `/usr/local/lib/vrobot` (from `server/app/`): `db` (PostgreSQL 18), `web` (GHCR image, Gunicorn), `caddy` (HTTPS) |
+| Secrets | `/etc/vrobot/env` on the server only |
+| Deploy | Site: automatic, `auto-update.sh` (every minute for `web`, daily for all images) runs `deploy.sh`; log `journalctl -t vrobot-update`. Machine: `pam deploy vrobot` |
+| Backups | 02:00 `backup-db.sh` (14 days in `/var/lib/vrobot/backups`), UpCloud backup daily 02:15 UTC; restore test `vrobot restore-test` (database only; docs/deployment.md section 7) |
+| Cron | `/etc/cron.d/vrobot`, as `vrobot-run`: 02:00 backup, 03:00 `delete_old_contact_messages`, 20:00 `send_suspicious_digest`, every minute / 05:30 `auto-update.sh` |
 | Mail | Hostpoint SMTP, sender `mail@vrobot.ch`; contact form recipient set in the server `.env` |
 | DNS | Hostpoint (`vrobot.ch`, `www`, `www2` → server; MX and mail records unchanged) |
 | Hostpoint web hosting | Kept for other purposes – not used by the website, do not cancel (#25 closed) |
@@ -285,8 +290,8 @@ Overview: `gh issue list`. At the time of writing:
 
 - Conversation with the maintainer in German; docs and code in English; site
   content German (Swiss spelling). See CLAUDE.md.
-- Every change via branch + PR; the maintainer merges, or Claude merges with
-  `gh pr merge <N> --squash --auto` when explicitly asked, then verifies with
-  `gh pr view`. Never pipe `gh` output.
+- Every change via branch + PR; Claude merges with `gh pr merge <N> --squash --auto`
+  once CI is green, then verifies with `gh pr view` (CLAUDE.md). Never pipe `gh`
+  output.
 - Content on the live site (posts, events, documents) lives only in the
   production database, not in git; local data is a playground.
