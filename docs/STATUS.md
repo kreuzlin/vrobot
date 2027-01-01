@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2027-01-01 (PR "Keep the code of the site and the machine apart")_
+_Last updated: 2027-01-01 (PR "Let the move of the server read the old lock")_
 
 ## Live
 
