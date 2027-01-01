@@ -122,8 +122,8 @@ Edit `/etc/vrobot/env` for production:
 Secrets are entered on the server by the maintainer, never passed through
 chat, tickets or the repo. Put passwords in **single quotes**
 (`EMAIL_HOST_PASSWORD='...'`): Docker Compose interpolates `$` in unquoted
-values. A password can be written without echoing it, e.g. with
-`read -rsp "Passwort: " PW` and a small script that updates the file.
+values. A password can be written without echoing it with the script under "New
+secrets".
 
 **Before DNS points to the server**, test over plain HTTP on the IP: set
 `SITE_ADDRESS=:80` and add the IP to `ALLOWED_HOSTS`. Do not set the domain
@@ -162,6 +162,16 @@ The settings in `/etc/vrobot/env` belong to the machine: the maintainer changes
 them as `linard` (`sudoedit /etc/vrobot/env`), or a script does through `pam`
 that holds no secret. Compose notices changed settings with the next deploy; at
 once with `vrobot update`.
+
+### New secrets
+
+`sudo /usr/local/lib/vrobot/renew-secrets.sh`, run by the maintainer in a terminal
+(`ssh -t`), makes a new `SECRET_KEY`, a new `ALTCHA_HMAC_KEY` and a new database
+password on the server itself and asks, without showing it, for the password of the
+mailbox, which it tries at the mail server first (Enter keeps the present one). If the
+site does not answer with the new secrets, the old ones come back. Everyone signs in
+again afterwards.
+
 
 ## 4. The site: updates and fixed commands
 

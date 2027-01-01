@@ -128,6 +128,7 @@ for file in "$here"/app/*; do
         Caddyfile) restart=yes recreate=caddy ;;     # a mounted file: Compose does not notice it
     esac
 done
+put "$here/site.sh" "$lib/site.sh" 644
 # Which state of this folder is installed: the id Git gives it, as on GitHub.
 git init -q --bare "$here/../tree.git"
 git --git-dir "$here/../tree.git" --work-tree "$here" -c core.autocrlf=false -c core.fileMode=true add -A -f .
