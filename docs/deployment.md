@@ -1,16 +1,42 @@
 # Deployment and operations
 
 How the production server runs vrobot.ch. Architecture and rationale:
-[`architecture.md`](architecture.md), ADRs 0005–0008.
+[`architecture.md`](architecture.md), ADRs 0005–0008, 0012 and 0017.
 
 ## Overview
 
-- UpCloud server, Ubuntu 26.04 LTS, Docker Engine with the Compose plugin.
-- Repo checkout in `/srv/vrobot` (public repo, no credentials needed). It
-  provides `compose.prod.yaml`, `deploy/Caddyfile` and the scripts; the app
-  itself comes as an image from GHCR.
-- `.env` in `/srv/vrobot` holds all secrets (mode `600`, never committed).
-- Containers: `db` (PostgreSQL 18), `web` (Gunicorn), `caddy` (HTTPS).
+**Code and machine are two things** (ADR 0017):
+
+| | Code: the site | Machine: what runs it |
+|---|---|---|
+| What | the image from GHCR, built by CI from `main` | everything in `server/`: Compose file, Caddyfile, scripts, jobs, SSH, accounts; also packages and settings |
+| How it gets there | by itself within a minute after CI (section 4) | `pam deploy vrobot`, approved by the maintainer (section 5) |
+| Who decides | the merge to `main` | the maintainer, for each change |
+
+On the server (UpCloud, Ubuntu 26.04 LTS, Docker Engine with the Compose
+plugin) there is no checkout of this repository:
+
+| Path | What |
+|---|---|
+| `/usr/local/lib/vrobot/` | Compose file, Caddyfile and scripts (`server/app/`), owned by root |
+| `/usr/local/bin/vrobot` | the fixed commands (section 4) |
+| `/etc/cron.d/vrobot`, `/etc/sudoers.d/vrobot` | the jobs and who may run the fixed commands |
+| `/etc/vrobot/env` | the settings and all secrets, for root and the service account only |
+| `/var/lib/vrobot/` | state: the pinned build, the versions that were live, the dumps in `backups/` |
+
+Containers: `db` (PostgreSQL 18), `web` (Gunicorn), `caddy` (HTTPS). None of
+them runs as root; all run without capabilities (Caddy keeps the one for the
+ports 80 and 443), with a read-only image and `no-new-privileges`, and mount
+nothing of the server but the Caddyfile.
+
+Accounts:
+
+| Account | For | Rights |
+|---|---|---|
+| `linard` | the maintainer | SSH key in the security chip of the Mac, a finger for every use; `sudo` |
+| `claude` | Claude Code | SSH key; reads logs, runs the fixed commands; no `sudo`, no Docker |
+| `vrobot-run` | the jobs and the containers | no login; the group `docker` |
+| `root` | `pam` | only with a certificate for a single approved command |
 
 ## 1. Server setup (once)
 
@@ -37,33 +63,14 @@ echo "vm.swappiness=10" > /etc/sysctl.d/99-swappiness.conf && sysctl -p /etc/sys
 ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp
 ufw enable
 
-# Admin user with SSH key login (copies root's authorized_keys).
-# No password, so sudo without password – the docker group is
-# root-equivalent anyway.
-adduser --disabled-password --gecos "" deploy
-usermod -aG sudo deploy
-echo "deploy ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/deploy && chmod 440 /etc/sudoers.d/deploy
-rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy
+timedatectl set-timezone Europe/Zurich && systemctl restart cron
 ```
 
 Docker publishes ports past `ufw`; only Caddy publishes ports (80/443), so
 this is fine – never publish the database or `web`.
 
-SSH hardening: first check that `ssh deploy@<server>` and `sudo -n true`
-work in a second session. Then create
-`/etc/ssh/sshd_config.d/00-hardening.conf` (the `00-` prefix matters: sshd
-uses the first value it reads, and `50-cloud-init.conf` may enable
-passwords), run `sshd -t && systemctl reload ssh` and verify with `sshd -T`:
-
-```
-PermitRootLogin no
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-```
-
-From now on log in as `deploy`. Install Docker Engine from Docker's apt
-repository (docs.docker.com, "Install Docker Engine on Ubuntu"), then
-`usermod -aG docker deploy` and limit container log size in
+Install Docker Engine from Docker's apt repository (docs.docker.com, "Install
+Docker Engine on Ubuntu") and limit the size of the container logs in
 `/etc/docker/daemon.json`, then `systemctl restart docker`:
 
 ```json
@@ -72,6 +79,8 @@ repository (docs.docker.com, "Install Docker Engine on Ubuntu"), then
   "log-opts": {"max-size": "10m", "max-file": "5"}
 }
 ```
+
+The accounts and the SSH settings come with `server/setup.sh` (section 3).
 
 ## 2. DNS
 
@@ -85,16 +94,15 @@ within minutes.
 
 ## 3. First deployment
 
-As `deploy`:
+As root, once, with the keys of the new server's users in `server/access/`:
 
 ```bash
-sudo mkdir -p /srv/vrobot && sudo chown deploy:deploy /srv/vrobot
-git clone https://github.com/kreuzlin/vrobot.git /srv/vrobot
-cd /srv/vrobot
-cp .env.example .env && chmod 600 .env
+install -d -m 755 /etc/vrobot
+git clone https://github.com/kreuzlin/vrobot.git /root/vrobot
+install -m 640 /root/vrobot/.env.example /etc/vrobot/env
 ```
 
-Edit `.env` for production:
+Edit `/etc/vrobot/env` for production:
 
 | Variable | Value |
 |---|---|
@@ -115,7 +123,7 @@ Secrets are entered on the server by the maintainer, never passed through
 chat, tickets or the repo. Put passwords in **single quotes**
 (`EMAIL_HOST_PASSWORD='...'`): Docker Compose interpolates `$` in unquoted
 values. A password can be written without echoing it, e.g. with
-`read -rsp "Passwort: " PW` and a small script that updates `.env`.
+`read -rsp "Passwort: " PW` and a small script that updates the file.
 
 **Before DNS points to the server**, test over plain HTTP on the IP: set
 `SITE_ADDRESS=:80` and add the IP to `ALLOWED_HOSTS`. Do not set the domain
@@ -124,41 +132,42 @@ Encrypt's rate limit for failed validations. Once the Hostpoint name servers
 answer with the new IP (check with `dig +short www2.vrobot.ch A
 @ns.hostpoint.ch`, which bypasses local caches), set
 `SITE_ADDRESS=www2.vrobot.ch`, remove the IP from `ALLOWED_HOSTS` and
-recreate the containers (see "Changing `.env`"). Caddy obtains the
+recreate the containers (see "Changing the settings"). Caddy obtains the
 certificate within seconds.
 
 Then:
 
 ```bash
-scripts/deploy.sh
-docker compose -f compose.prod.yaml exec web python manage.py createsuperuser
-# Content of the old site (one-time; try --dry-run first)
-docker compose -f compose.prod.yaml exec web python manage.py import_old_site
+bash /root/vrobot/server/setup.sh     # accounts, files, jobs, containers
+sudo -u vrobot-run /usr/local/lib/vrobot/manage.sh createsuperuser
 ```
 
-Check `https://www2.vrobot.ch/`, log in to `/admin/`, send a test message via
-the contact form. Test email sending directly:
+`setup.sh` takes no login away. Once `linard` has logged in with the key and
+used `sudo`, `server/access/access.sh strip` closes the ways the server came with
+(the keys of root, passwordless sudo) and `access.sh audit` looks for others;
+both refuse or fail loudly if something is not as it should be. Remove
+`/root/vrobot` afterwards: from then on the files come with section 5.
+
+Check the site, log in to `/admin/`, send a test message via the contact form.
+Test email sending directly:
 
 ```bash
-docker compose -f compose.prod.yaml exec -T web python manage.py sendtestemail <address>
+sudo -u vrobot-run /usr/local/lib/vrobot/manage.sh sendtestemail <address>
 ```
 
-### Changing `.env`
+### Changing the settings
 
-`docker compose up -d` does not notice changes inside `.env`. Recreate the
-affected containers:
+The settings in `/etc/vrobot/env` belong to the machine: the maintainer changes
+them as `linard` (`sudoedit /etc/vrobot/env`), or a script does through `pam`
+that holds no secret. Compose notices changed settings with the next deploy; at
+once with `vrobot update`.
 
-```bash
-docker compose -f compose.prod.yaml up -d --force-recreate web    # Django settings
-docker compose -f compose.prod.yaml up -d --force-recreate caddy  # SITE_ADDRESS, ROBOTS_TAG
-```
+## 4. The site: updates and fixed commands
 
-## 4. Deploying updates
-
-Deploys are **automatic** (ADR 0012): after a merge, CI pushes a new image
-(`latest` and `sha-<commit>`), and within a minute the cron job
-`scripts/auto-update.sh web` (section 5) notices it and runs
-`scripts/deploy.sh`. Check that the site runs the new commit:
+Updates of the site are **automatic** (ADR 0012): after a merge, CI pushes a new
+image (`latest` and `sha-<commit>`), and within a minute the job `auto-update.sh
+web` (section 6) notices it and runs `deploy.sh`. Nobody approves it. Check that
+the site runs the new commit:
 
 ```bash
 curl -s https://vrobot.ch/version   # {"commit": "<sha>", "short": "<sha7>"}
@@ -167,20 +176,31 @@ curl -s https://vrobot.ch/version   # {"commit": "<sha>", "short": "<sha7>"}
 The commit is baked into the image by CI (`GIT_COMMIT` build arg →
 `APP_COMMIT`); locally built images report `dev`.
 
-`scripts/deploy.sh`:
+`claude` runs these commands, exactly as they stand here, without any other
+argument (`server/sudo/commands`):
+
+| Command | What it does |
+|---|---|
+| `vrobot status` | one line of JSON: version, pinned build, running deploy or restore test, failed images, containers, installed state of `server/`, times and sizes of the dumps |
+| `vrobot update` | the newest version now; also ends a rollback |
+| `vrobot rollback` | the version that was live before; automatic updates of the site stop until `vrobot update` |
+| `vrobot restore-test` | section 7 |
+| `vrobot logs web`, `vrobot logs caddy`, `vrobot logs db` | the last 2000 lines |
+
+`deploy.sh`, which all of them use:
 
 1. remembers the image of every running container (local tags
-   `vrobot-previous:web`, `…:caddy`, `…:db`; list in `.deploy-previous`),
-2. pulls the repo and all images, runs migrations and starts the containers
-   whose image changed,
+   `vrobot-previous:web`, `…:caddy`, `…:db`; list in `deploy-previous`),
+2. pulls all images, runs migrations and starts the containers that changed; it
+   never fetches anything for the machine,
 3. checks the site through Caddy on the server itself: `/version` must report
    the commit of the new web image and the home page must answer (up to
    60 s),
-4. on success removes old images; if a step after the pull fails (database
-   start, migration, container start, site check) it **rolls back** (below).
+4. on success notes the commit in `live` and removes old images; if a step after
+   the pull fails (database start, migration, container start, site check) it
+   **rolls back** (below).
 
-It can still be run by hand (`cd /srv/vrobot && scripts/deploy.sh`), e.g.
-after changing `.env`; a lock makes sure only one deploy runs at a time.
+A lock makes sure only one deploy runs at a time.
 
 `auto-update.sh` decides like Compose whether an image is new: it compares
 the container label `com.docker.compose.image` with
@@ -192,7 +212,8 @@ changing the image for this platform. Compose then keeps the container while
 the IDs differ forever. This happened with `postgres:18`: a deploy every
 minute from 2026-11-27 05:30 to 2026-11-29 15:47 (#64).
 
-Log of the automatic deploys (silent when nothing changed):
+Log of the deploys, automatic ones (silent when nothing changed) and those of the
+fixed commands:
 
 ```bash
 journalctl -t vrobot-update --since "1 week ago"
@@ -200,65 +221,41 @@ journalctl -t vrobot-update --since "1 week ago"
 
 ### Automatic rollback and alert mail
 
-If a deploy fails after the pull, `scripts/deploy.sh`:
+If a deploy fails after the pull, `deploy.sh`:
 
 - starts the remembered images again (exactly the state that ran before,
   not another commit) and checks the site again,
-- writes the images that failed to `.deploy-failed`; `auto-update.sh` does
+- writes the images that failed to `deploy-failed`; `auto-update.sh` does
   not retry them, the next new image from CI is deployed normally,
-- mails `DEPLOY_ALERT_RECIPIENTS` (`.env`) via Hostpoint SMTP
+- mails `DEPLOY_ALERT_RECIPIENTS` via Hostpoint SMTP
   (`manage.py notify_deploy`, sent from the running web container):
   - "Deploy fehlgeschlagen, alte Version wiederhergestellt": the old version
     runs again, the site is up;
   - "DRINGEND: Deploy fehlgeschlagen, Rollback hat nicht geklappt": the site
-    is still down, act now (`docker compose -f compose.prod.yaml ps`, logs);
-  - "Deploy fehlgeschlagen: git pull": nothing changed, `git pull --ff-only`
-    in `/srv/vrobot` failed. The mail names the cause: local changes or
-    commits that are not on `origin/main` (with `git status --short
-    --branch`; automatic deploys stay blocked until that is fixed), or
-    otherwise the error message of `git pull` (e.g. GitHub or DNS
-    unreachable; the next run tries again).
+    is still down, act now (`vrobot status`, `vrobot logs web`);
   - "Deploy fehlgeschlagen: Image-Pull": nothing changed, `docker compose
     pull` failed; the mail contains the last lines of the error message.
 
   Network outages are mailed too (decision 2026-11-29, #64). The same failure
-  is mailed only once; a successful deploy clears `.deploy-failed` and the
-  mail marker `.deploy-alert`. Not mailed: a failed pull in the check of
+  is mailed only once; a successful deploy clears `deploy-failed` and the
+  mail marker `deploy-alert`. Not mailed: a failed pull in the check of
   `auto-update.sh` itself (`compose pull --quiet web`, every minute) is only
   logged (`auto-update: pull failed: …`), and the next run tries again.
 
 Limits: migrations are not rolled back (the old code then runs against the
-new schema; migrations should stay backwards compatible). Changes from
-`git pull` (e.g. `compose.prod.yaml`, Caddyfile) are not reverted either.
+new schema; migrations should stay backwards compatible).
 
-After a rollback: fix the cause in a PR; its new image is deployed
-automatically. To retry the same image by hand, run `scripts/deploy.sh`
-(manual runs ignore `.deploy-failed`).
+After an automatic rollback: fix the cause in a PR; its new image is deployed
+automatically. To retry the same image, run `vrobot update` (it ignores
+`deploy-failed`).
 
-**Rollback test** (done 2026-11-21, repeat after changes to `deploy.sh`):
-build a deliberately broken image from the running one and deploy it
-without pulling:
+### Rollback by hand
 
-```bash
-cd /srv/vrobot
-printf 'FROM ghcr.io/kreuzlin/vrobot:latest\nCMD ["false"]\n' |
-  docker build -t ghcr.io/kreuzlin/vrobot:rollback-test -
-IMAGE_TAG=rollback-test DEPLOY_NO_PULL=1 scripts/deploy.sh   # ~1–2 min
-curl -s https://vrobot.ch/version     # previous commit, site up
-cat .deploy-failed                    # the broken image
-scripts/deploy.sh                     # back to the normal state (latest)
-docker rmi ghcr.io/kreuzlin/vrobot:rollback-test
-```
-
-The site is down for up to about 60 s during the test (failed check).
-Expected: alert mail "alte Version wiederhergestellt".
-
-**Rollback by hand** to an earlier build: set `IMAGE_TAG=sha-<commit>` in
-`.env` and run `scripts/deploy.sh` (migrations are not rolled back). While the
-tag is pinned, automatic app updates stop; set it back to `latest`
-afterwards. Note: the weekly rebuild overwrites `sha-<commit>` of the
-current commit with a newer base image; the automatic rollback uses the
-locally remembered image instead.
+`vrobot rollback` goes back to the version that was live before this one: it pins
+the build `sha-<commit>` in the file `pin`, and automatic updates of the site stop
+until `vrobot update` takes the pin away. Migrations are not rolled back. Note:
+the weekly rebuild overwrites `sha-<commit>` of the current commit with a newer
+base image; the automatic rollback uses the locally remembered image instead.
 
 ### Small dependency updates
 
@@ -267,22 +264,24 @@ updates": patch or minor versions of the same major, only the files that
 belong to them, all checks green and not older than 24 hours) are merged
 without asking, by the maintainer's automatic update job or by Claude; a new
 version is proposed 3 days after its release (`cooldown` in
-`.github/dependabot.yml`; security updates at once). Before the merge the
-newest backup (`backups/vrobot-*.dump`) must be less than 24 hours old and no
-deploy (`/tmp/vrobot-deploy.lock`) or restore test (lock on `backups/`) may
-be running. The merge is installed automatically as above; afterwards:
+`.github/dependabot.yml`; security updates at once). Before the merge
+`vrobot status` must show a newest backup of less than 24 hours, no running
+deploy or restore test and no pinned build. The merge is installed automatically
+as above; afterwards:
 
 1. `/version` shows the merge commit;
 2. the content of the site is there (the text the uptime check looks for);
 3. the log of `web` since the deploy has no new error (`Traceback`,
    `ERROR`, `CRITICAL`, an answer 5xx).
 
-If `scripts/deploy.sh` rolled back by itself, the update counts as failed.
-If check 2 or 3 fails, the previous build is pinned ("Rollback by hand"
-below: `IMAGE_TAG=sha-<previous commit>` in `.env`, `scripts/deploy.sh`).
-Either way the same version is not installed again and no further update is
-merged until the cause is solved: then fix forward or revert the update in a
-PR, set `IMAGE_TAG=latest` again and run `scripts/deploy.sh`.
+If `deploy.sh` rolled back by itself, the update counts as failed. If check 2 or
+3 fails, `vrobot rollback` starts the previous build. Either way the same version
+is not installed again and no further update is merged until the cause is solved:
+then fix forward or revert the update in a PR and run `vrobot update`.
+
+An update that changes `server/` (an image in `server/app/compose.yaml`) is merged
+the same way, but it is live only after a deploy of the machine (section 5); the
+job asks for it.
 
 ### Keeping images and the host up to date
 
@@ -291,134 +290,111 @@ PR, set `IMAGE_TAG=latest` again and run `scripts/deploy.sh`.
   overwrites `sha-<commit>` of the same commit – same code, newer base); the
   cron job deploys it. The commit at `/version` does not change then. A
   rebuild can also be started by hand: `gh workflow run ci.yml --ref main`.
-- **`caddy:2.11`** and **`postgres:18`**: the daily `scripts/auto-update.sh`
-  run pulls them, so Caddy 2.11.x patches and PostgreSQL 18.x minor updates
+- **`caddy:2.11`** and **`postgres:18`**: the daily run of `auto-update.sh`
+  pulls them, so Caddy 2.11.x patches and PostgreSQL 18.x minor updates
   are applied automatically (PostgreSQL restarts for a few seconds).
 - **Host**: `unattended-upgrades` installs security updates and reboots at
   05:00 when an update needs it (section 1). Docker starts the containers
   again (`restart: unless-stopped`).
 - **Dependabot PRs**: new minor/major versions (e.g. `caddy:2.12`, the `uv`
   version in the `Dockerfile`) arrive as Dependabot PRs on Mondays; small
-  updates are merged without asking (above), the rest by hand. Python minor versions (#42) and PostgreSQL major upgrades
-  (19, need a dump and restore, section 6) are excluded from Dependabot and
-  done deliberately.
+  updates are merged without asking (above), the rest by hand. Python minor
+  versions (#42) and PostgreSQL major upgrades (19, need a dump and restore,
+  section 7) are excluded from Dependabot and done deliberately.
 - GitHub disables scheduled workflows after 60 days without repository
   activity; it then shows a notice in the Actions tab and the workflow has to
   be re-enabled there.
 
-## 5. Scheduled jobs
+## 5. The machine: `pam deploy vrobot`
 
-`crontab -e` as `deploy`:
-
-```cron
-# Database dump before the UpCloud backup, nightly 02:00
-0 2 * * * cd /srv/vrobot && scripts/backup-db.sh
-# Delete old contact messages (data protection), daily 03:00
-0 3 * * * cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py delete_old_contact_messages
-# Digest of suspicious contact messages held back (ADR 0014), daily 20:00
-0 20 * * * cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py send_suspicious_digest 2>&1 | logger -t vrobot-digest
-# Automatic deploy of new app images (ADR 0012), every minute
-* * * * * cd /srv/vrobot && scripts/auto-update.sh web 2>&1 | logger -t vrobot-update
-# All images incl. caddy and postgres, daily 05:30 (after a possible reboot)
-30 5 * * * cd /srv/vrobot && scripts/auto-update.sh 2>&1 | logger -t vrobot-update
-```
-
-The digest (`send_suspicious_digest`, since 2026-11-30, #74) mails
-`CONTACT_RECIPIENTS` the contact messages marked suspicious in the 24 hours
-before the run (the window ends at the current minute, so daily runs cover
-each message once): count, date, sender name, first sentence, reasons, admin
-links (`SITE_URL`). Without such messages it sends nothing. Log:
-`journalctl -t vrobot-digest`. To send it by hand:
+Everything in `server/` is installed by `server/setup.sh`, which runs as root and
+only after the maintainer has approved it:
 
 ```bash
-cd /srv/vrobot && docker compose -f compose.prod.yaml exec -T web python manage.py send_suspicious_digest
+pam deploy vrobot --reason "what it is for and what it changes"   # main
+pam deploy vrobot <commit> --reason "..."                         # another commit, e.g. back
 ```
 
-The `web` check runs every minute since 2026-11-21 (#52; ADR 0012 started
-with 5 minutes). GHCR has no pull rate limit, a run without a new image takes
-about a second and prints nothing, and a lock prevents overlapping runs.
+- Merging such a change to `main` does not install it. `vrobot status` shows the
+  installed state as `tree`; it must be the id of the folder on `main`:
+  `git rev-parse origin/main:server`.
+- `setup.sh` checks the Compose file and the Caddyfile before it changes anything,
+  installs what differs, starts the containers that changed and checks the site.
+  If the site does not answer, the files from before come back, and the deploy
+  fails. A second run changes nothing.
+- Single commands as root (packages, a look at a file): `pam run vrobot`.
+- The way back: `pam deploy vrobot <commit before>`.
+- Without `pam` the maintainer does the same as `linard` with `sudo`.
 
-The server's time zone is `Europe/Zurich` (`timedatectl set-timezone
-Europe/Zurich`, then `systemctl restart cron`), so cron times are Swiss time.
+**Rehearsal**: `tools/rehearsal/` starts a throwaway server in a container, with
+systemd and a Docker of its own; `setup.sh` there runs `server/` as it is in the
+working copy and measures how long the site is away, `try.sh` checks what `claude`
+may do and what not. Run it before every larger change of `server/`.
+
+## 6. Scheduled jobs
+
+`server/cron/vrobot`, installed as `/etc/cron.d/vrobot`, all as `vrobot-run`:
+
+| When | What | Log |
+|---|---|---|
+| every minute | `auto-update.sh web`: a new app image (ADR 0012) | `journalctl -t vrobot-update` |
+| 05:30 | `auto-update.sh`: all images, after a possible reboot | `journalctl -t vrobot-update` |
+| 02:00 | `backup-db.sh`: the dump, before the UpCloud backup | `journalctl -t vrobot-backup` |
+| 03:00 | `delete_old_contact_messages` (data protection) | `journalctl -t vrobot-cron` |
+| 20:00 | `send_suspicious_digest` (ADR 0014) | `journalctl -t vrobot-digest` |
+
+The digest (since 2026-11-30, #74) mails `CONTACT_RECIPIENTS` the contact messages
+marked suspicious in the 24 hours before the run (the window ends at the current
+minute, so daily runs cover each message once): count, date, sender name, first
+sentence, reasons, admin links (`SITE_URL`). Without such messages it sends nothing.
+
+GHCR has no pull rate limit, a run without a new image takes about a second and
+prints nothing, and a lock prevents overlapping runs.
+
+The server's time zone is `Europe/Zurich`, so cron times are Swiss time.
 The UpCloud backup runs daily at 02:15 UTC (03:15/04:15 Swiss time), i.e.
 after the dump (ADR 0008) and before the automatic reboot at 05:00.
 
-## 6. Backups and restore
+## 7. Backups and restore
 
-- `scripts/backup-db.sh` writes `backups/vrobot-YYYY-MM-DD.dump`
-  (`pg_dump` custom format) and keeps 14 days (`KEEP_DAYS`).
+- `backup-db.sh` writes `/var/lib/vrobot/backups/vrobot-YYYY-MM-DD.dump`
+  (`pg_dump` custom format) and keeps 14 days (`KEEP_DAYS`). Only the service
+  account reads the dumps; their names, times and sizes are visible.
 - Uploaded files live in the Docker volume `vrobot_media`; the UpCloud
   backup of the disk covers them.
 
-**Restore test** (changes nothing on the live site):
+**Restore test** (changes nothing on the live site): `vrobot restore-test`.
 
-```bash
-cd /srv/vrobot && scripts/test-restore.sh   # newest dump; or give a dump as argument
-```
-
-It restores the dump into a throwaway PostgreSQL container of the same
+It restores the newest dump into a throwaway PostgreSQL container of the same
 image as the live database (no network, at most 256 MB of memory) and
 compares the rows of every table with the live database. `django_session` is left out:
 a visit can start a session.
 Uploaded files are not in the dump and
 not compared. The container and the temporary files are removed in every case,
-also after an error, Ctrl-C or a lost connection. The last line must read
+also after an error or a time limit. The last line must read
 `Restore matches the live database: yes` (exit code 0); differences are
 printed above it. Changes made since the dump show up as differences.
 Tested on 2026-12-30: 15 tables, 191 rows, about 3 s; a truncated dump and a dump with one row
 less were both reported.
 
-Restore a dump into the running database:
+Restore a dump into the running database, as the maintainer:
 
 ```bash
-docker compose -f compose.prod.yaml exec -T db \
-  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
-  < backups/vrobot-YYYY-MM-DD.dump
+sudo -u vrobot-run bash -c '. /usr/local/lib/vrobot/common.sh
+  compose exec -T db sh -c "pg_restore -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" --clean --if-exists" \
+    < backups/vrobot-YYYY-MM-DD.dump'
 ```
 
-## 7. Logs and status
+## 8. Logs and status
 
-```bash
-docker compose -f compose.prod.yaml ps
-docker compose -f compose.prod.yaml logs --tail 100 web    # Django/Gunicorn
-docker compose -f compose.prod.yaml logs --tail 100 caddy  # access log, TLS
-```
+`vrobot status`, `vrobot logs web` (Django and Gunicorn), `vrobot logs caddy`
+(access log, TLS), `vrobot logs db`; the jobs and the system: `journalctl`.
 
-## 8. Go-live
+## 9. Addresses
 
-Main address `https://vrobot.ch`; `www.vrobot.ch` and `www2.vrobot.ch`
-redirect there permanently (Caddy, `REDIRECT_ADDRESSES`). URLs of the old PHP
-site redirect to the new pages (`core/legacy.py`). Caddy sends HSTS
-(1 year, without subdomains).
-
-1. Merge the go-live PR, wait for the CI image. Do **not** deploy yet:
-   `REDIRECT_ADDRESSES` is required by the new Caddyfile.
-2. DNS at Hostpoint (TTL is 5 minutes): `vrobot.ch` and `www.vrobot.ch`
-   `A` → `212.147.228.149`; delete their `AAAA` records (they point to
-   Hostpoint's web server). Do not touch `MX`, `SPF` or other mail records.
-   If the domain is attached to the Hostpoint web hosting, detach it there
-   first, otherwise Hostpoint may reset the records.
-3. Check the authoritative name servers until both names answer with the new
-   IP and no AAAA: `dig +short vrobot.ch A @ns.hostpoint.ch` (same for `www`).
-4. Update `.env` and deploy:
-
-   ```
-   SITE_ADDRESS=vrobot.ch
-   REDIRECT_ADDRESSES=www.vrobot.ch, www2.vrobot.ch
-   ALLOWED_HOSTS=vrobot.ch
-   CSRF_TRUSTED_ORIGINS=https://vrobot.ch
-   ROBOTS_TAG=all
-   ```
-
-   ```bash
-   scripts/deploy.sh   # recreates web and caddy with the new .env
-   ```
-
-   Caddy obtains certificates for all three names within seconds.
-5. Check: `https://vrobot.ch/` (200, no `X-Robots-Tag: noindex`),
-   `https://www.vrobot.ch/agenda/` and `https://www2.vrobot.ch/` → 301 to
-   `https://vrobot.ch/…`, `https://vrobot.ch/about.php` → `/ueber-uns/`,
-   admin login, contact form.
-6. The Hostpoint web hosting stays (still used for other purposes, decided
-   2026-11-18); only `vrobot.ch` and `www` no longer point to it. Do not
-   cancel it as part of the website.
+Main address `https://vrobot.ch` (live since 2026-11-18); `www.vrobot.ch` and
+`www2.vrobot.ch` redirect there permanently (Caddy, `REDIRECT_ADDRESSES`). URLs of
+the old PHP site redirect to the new pages (`core/legacy.py`). Caddy sends HSTS
+(1 year, without subdomains). The DNS records are at Hostpoint and changed by the
+maintainer; the Hostpoint web hosting stays (used for other purposes), do not
+cancel it as part of the website.

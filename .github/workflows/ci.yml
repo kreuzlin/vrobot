@@ -91,9 +91,9 @@ jobs:
       - name: Tests
         run: uv run python manage.py test
 
-  # The production Caddyfile must load with the Caddy version of
-  # compose.prod.yaml (e.g. after a Caddy upgrade). Placeholder addresses,
-  # no certificates: only parsing and adapting are checked (ADR 0016).
+  # What is installed on the server (ADR 0017): the scripts, the Compose file, the
+  # rules for sudo, and the Caddyfile with the Caddy version of the Compose file
+  # (e.g. after a Caddy upgrade). Placeholder addresses, no certificates.
   caddy:
     name: Caddy config
     if: github.event_name == 'pull_request'
@@ -103,17 +103,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Validate deploy/Caddyfile
+      - name: Scripts
+        run: >-
+          shellcheck -x server/setup.sh server/access/access.sh server/app/*.sh
+          server/app/vrobot tools/rehearsal/*.sh
+
+      - name: Rules for sudo
         run: |
-          image=$(sed -n 's/^    image: \(caddy:.*\)$/\1/p' compose.prod.yaml)
+          sudo visudo -cf server/sudo/commands
+          sudo visudo -cf server/sudo/admin
+
+      - name: Compose file
+        run: |
+          sed "s#/etc/vrobot/env#$PWD/.env.example#" server/app/compose.yaml |
+            docker compose --env-file .env.example -f - config -q
+
+      - name: Validate server/app/Caddyfile
+        run: |
+          image=$(sed -n 's/^    image: \(caddy:.*\)$/\1/p' server/app/compose.yaml)
           echo "Caddy image: $image"
           test -n "$image"
           docker run --rm \
             -e SITE_ADDRESS=example.test \
             -e REDIRECT_ADDRESSES=www.example.test \
             -e ROBOTS_TAG=all \
-            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            -v "$PWD/deploy/caddy.d:/etc/caddy/caddy.d:ro" \
+            -v "$PWD/server/app/Caddyfile:/etc/caddy/Caddyfile:ro" \
             "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   # Pull requests: build the image, to verify the Dockerfile on amd64, and

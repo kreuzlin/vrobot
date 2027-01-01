@@ -1,7 +1,7 @@
 """Mail a deploy notification (failed deploy, rollback) to the maintainer.
 
-Called by scripts/deploy.sh on the server; uses the regular email settings
-(Hostpoint SMTP, ADR 0010). Recipients: DEPLOY_ALERT_RECIPIENTS in `.env`.
+Called by server/app/deploy.sh on the server; uses the regular email settings
+(Hostpoint SMTP, ADR 0010). Recipients: DEPLOY_ALERT_RECIPIENTS in the settings.
 
 Usage: printf 'body' | python manage.py notify_deploy "Subject"
 """

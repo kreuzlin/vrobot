@@ -1,0 +1,32 @@
+#!/bin/bash
+# The fixed commands of this server (docs/deployment.md, section 4). claude may
+# run exactly these, as vrobot-run (/etc/sudoers.d/vrobot); there are no others
+# and no free arguments.
+#
+#   vrobot status           the state as JSON: version, containers, backups
+#   vrobot update           the newest version of the site now, also after a rollback
+#   vrobot rollback         back to the version before; automatic updates stop
+#   vrobot restore-test     restore the newest dump into a throwaway container
+#   vrobot logs web         the last 2000 lines of a container: web, caddy or db
+set -euo pipefail
+case "$*" in
+  status|update|rollback|restore-test|"logs web"|"logs caddy"|"logs db") ;;
+  *) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
+esac
+if [ "$(id -un)" != vrobot-run ]; then
+  exec sudo -n -u vrobot-run /usr/local/bin/vrobot "$@"
+fi
+# shellcheck source=server/app/common.sh
+. /usr/local/lib/vrobot/common.sh
+# The output also goes to the journal, where automatic deploys write too. The
+# command does not depend on who reads the output.
+noted() {
+  "$@" 2>&1 </dev/null | (trap '' PIPE; tee -p >(exec logger -t vrobot-update))
+}
+case "$*" in
+  status) exec "$LIB/status.py" ;;
+  update) noted "$LIB/update.sh" ;;
+  rollback) noted "$LIB/rollback.sh" ;;
+  restore-test) exec timeout -k 60 1200 "$LIB/restore-test.sh" </dev/null ;;
+  logs*) compose logs --no-color --timestamps --tail 2000 "$2" </dev/null ;;
+esac

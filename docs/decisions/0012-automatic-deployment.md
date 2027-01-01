@@ -1,6 +1,7 @@
 # 0012: Automatic deployment on the server
 
-- Status: accepted
+- Status: accepted; changed by ADR 0017 (the scripts come with `server/`, the job
+  fetches images only, as the user `vrobot-run`)
 - Date: 2026-11-21
 
 ## Context

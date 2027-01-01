@@ -1,18 +1,14 @@
-# Caddy configuration for production (ADR 0005). Values come from .env via
-# compose.prod.yaml. Caddy obtains and renews the TLS certificate itself and
+# Caddy configuration for production (ADR 0005), installed by server/setup.sh.
+# Values come from /etc/vrobot/env via compose.yaml. Caddy obtains and renews the TLS certificate itself and
 # redirects HTTP to HTTPS. No ACME account email: Let's Encrypt no longer
 # sends expiry notices, and Caddy renews automatically.
 
 {$SITE_ADDRESS} {
-	# Server-specific snippets, e.g. Basic Auth during the test phase
-	# (see deploy/caddy.d/README.md). No matching file is fine.
-	import /etc/caddy/caddy.d/*.caddy
-
 	encode zstd gzip
 
 	header {
 		# "noindex, nofollow" by default (test phase on www2); set
-		# ROBOTS_TAG=all in .env when the site goes live.
+		# ROBOTS_TAG=all in the settings when the site goes live.
 		X-Robots-Tag "{$ROBOTS_TAG}"
 		# Browsers use HTTPS only for the next year (not for subdomains,
 		# so mail and other Hostpoint services are unaffected).
