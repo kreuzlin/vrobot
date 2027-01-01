@@ -187,7 +187,9 @@ fi
 # --- Updates of Docker by themselves, and the weekly look at what is installed and at the settings
 # (docs/deployment.md, section "Keeping images and the host up to date"). Its results stay on the server and go to the maintainer.
 put "$here/apt/53-docker-updates" /etc/apt/apt.conf.d/53-docker-updates 644
-told bash "$here/security-agent/install.sh" vrobot adm
+told bash "$here/security-agent/install.sh" vrobot adm "$here/security-rights.toml" \
+    "access/access.sh=$here/access/access.sh" "site.sh=$here/site.sh" \
+    "sudo/admin=$here/sudo/admin" "sudo/commands=$here/sudo/commands"
 
 # --- Last, with the site running: no way to root besides linard and petrus.
 access strip
