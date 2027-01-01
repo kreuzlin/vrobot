@@ -142,11 +142,12 @@ bash /root/vrobot/server/setup.sh     # accounts, files, jobs, containers
 sudo -u vrobot-run /usr/local/lib/vrobot/manage.sh createsuperuser
 ```
 
-`setup.sh` takes no login away. Once `linard` has logged in with the key and
-used `sudo`, `server/access/access.sh strip` closes the ways the server came with
-(the keys of root, passwordless sudo) and `access.sh audit` looks for others;
-both refuse or fail loudly if something is not as it should be. Remove
-`/root/vrobot` afterwards: from then on the files come with section 5.
+The last step of `setup.sh` closes the ways the server came with (the keys of root,
+passwordless sudo, the login of `deploy`) and looks for others
+(`server/access/access.sh strip` and `audit`). It stops there, before taking
+anything away, until `linard` has logged in with the key and used `sudo` once: do
+that and run it again. Remove `/root/vrobot` afterwards: from then on the files
+come with section 5.
 
 Check the site, log in to `/admin/`, send a test message via the contact form.
 Test email sending directly:
