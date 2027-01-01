@@ -4,10 +4,13 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2027-01-01 (PR "Renew the secrets on the server, start Gunicorn without its control socket")_
+_Last updated: 2027-01-01 (PR "Look at the rights of Claude Code every night")_
 
 ## Live
 
+- **The server looks at itself** (since 2027-01-01): weekly at its packages and settings, every
+  night at the rights of `claude` (docs/deployment.md, "Keeping images and the host up to date").
+  Results stay with the maintainer.
 - **Code and machine apart** (since 2027-01-01, ADR 0017): new versions of the site
   go live by themselves as before; everything in `server/` is installed with
   `pam deploy vrobot`, approved by the maintainer. The server has no checkout any

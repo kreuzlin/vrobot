@@ -1,0 +1,34 @@
+# What Claude Code may do on vrobot, and what has to run there. security-rights compares the machine with this file
+# every night (kreuzlin/logo docs/security.md, "Rights"); the setup installs it as /etc/security-agent/rights.toml,
+# a file of root. More than this is a finding that Linard is told at once: change this file first, and only for
+# what he decided.
+user = "claude"
+groups = ["adm", "systemd-journal"]         # besides its own; they read the logs
+audit = ["access/access.sh", "audit"]       # the audit of this repository, from a copy of root
+# The fixed commands, one by one, as vrobot-run and never as root (sudo/commands).
+sudo = [
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot status",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot update",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot rollback",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot restore-test",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs web",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs caddy",
+    "claude ALL=(vrobot-run) NOPASSWD: /usr/local/bin/vrobot logs db",
+]
+ca = "SHA256:x4fUsJucWDdMeIo2bldKGv0OT2hHOoO1e+Yb9CRfvJk"   # petrus; kreuzlin/petrus docs/pam.md
+running = [
+    "ssh.socket", "ufw.service", "chrony.service", "cron.service", "docker.service",
+    "unattended-upgrades.service", "apt-daily.timer", "apt-daily-upgrade.timer",
+    "security-agent.timer", "security-rights.timer",
+]
+
+[members]                       # of groups that mean root, besides root itself
+sudo = ["linard"]
+docker = ["vrobot-run"]
+
+[principals]                    # for which a certificate of petrus opens an account
+root = ["pam-vrobot"]
+
+[keys]                          # an account with a shell that is not named here has none
+claude = ["SHA256:ay6sFKj4Gu0yT5aG9337nlhFVgnAAueuI0qyBLURF2Q"]
+linard = ["SHA256:JmFZ78HLfm5ZMV63MfcEMqbO7cgwWuHDSHc6D41EJVk"]

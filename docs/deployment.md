@@ -308,12 +308,16 @@ job asks for it.
   05:00 when an update needs it (section 1). Docker starts the containers
   again (`restart: unless-stopped`). Updates of Docker itself come the same
   way (`server/apt/53-docker-updates`); the site is away for some seconds then.
-- **Weekly look**: `security-agent` (`server/security-agent/`, a copy, the
-  original is kept by the maintainer) lists on Sunday night what is installed
-  and lets Lynis look at the settings of Linux. It only reads and opens no
-  port; the maintainer's monitoring fetches the result with
-  `security-agent show` over SSH. Results and open points never go into this
-  repository, it is public.
+- **Looks at the machine by itself**: `security-agent` (`server/security-agent/`,
+  a copy of a shared source) lists once a week what is installed and lets Lynis
+  look at the settings of Linux. `security-rights` compares every night what
+  `claude` may do with `server/security-rights.toml` and signs the result with
+  the host key of the server. Both only read and open no port; the maintainer's
+  home network fetches the results with the fixed read commands `security-agent show`
+  and `security-rights show`. Results and open points never go into this repository.
+- A new right for `claude`, a new key or a new service account goes into
+  `server/security-rights.toml` in the same change, and only when the maintainer
+  has decided it; otherwise the nightly look reports it.
 - **Dependabot PRs**: new minor/major versions (e.g. `caddy:2.12`, the `uv`
   version in the `Dockerfile`) arrive as Dependabot PRs on Mondays; small
   updates are merged without asking (above), the rest by hand. Python minor
