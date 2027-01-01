@@ -4,14 +4,14 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2027-01-01 (PR "Let the move of the server read the old lock")_
+_Last updated: 2027-01-01 (PR "Close the old logins of the server")_
 
 ## Live
 
 - **Code and machine apart** (since 2027-01-01, ADR 0017): new versions of the site
   go live by themselves as before; everything in `server/` is installed with
   `pam deploy vrobot`, approved by the maintainer. The server has no checkout any
-  more. Claude Code uses `ssh vrobot vrobot status|update|rollback|restore-test|logs`.
+  more, and the user `deploy` cannot log in. Claude Code uses `ssh vrobot vrobot status|update|rollback|restore-test|logs`.
 
 - **Small dependency updates** (since 2026-12-30): Dependabot PRs with only
   patch or minor versions, only their own files and green checks are merged

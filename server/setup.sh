@@ -60,7 +60,7 @@ docker run --rm --network none --cap-drop ALL --cap-add NET_BIND_SERVICE --secur
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 ||
     stop "Caddy refuses server/app/Caddyfile"
 
-# --- Who gets in. Nothing is taken away here.
+# --- Who gets in. Nothing is taken away before the site runs (the end of this file).
 access install
 
 # --- The account that runs the containers. The group docker means root, so nobody
@@ -180,6 +180,10 @@ if [ "$moving" = yes ]; then
     touch "$kept/moved"
     changes+=("$old for root only")
 fi
+
+# --- Last, with the site running: no way to root besides linard and petrus.
+access strip
+access audit
 put "$here/../tree" "$lib/tree" 644
 
 if [ ${#changes[@]} -eq 0 ]; then
