@@ -4,7 +4,7 @@ Current state of vrobot.ch and the next steps. **Every PR updates this file**
 (at least "Last updated" and whatever the PR changes). Details live in the
 linked docs; open work lives in GitHub issues.
 
-_Last updated: 2027-01-01 (PR "Look at the server once a week, update Docker by itself")_
+_Last updated: 2027-01-01 (PR "Renew the secrets on the server, start Gunicorn without its control socket")_
 
 ## Live
 
@@ -12,6 +12,7 @@ _Last updated: 2027-01-01 (PR "Look at the server once a week, update Docker by 
   go live by themselves as before; everything in `server/` is installed with
   `pam deploy vrobot`, approved by the maintainer. The server has no checkout any
   more, and the user `deploy` cannot log in. Claude Code uses `ssh vrobot vrobot status|update|rollback|restore-test|logs`.
+  New secrets: `renew-secrets.sh` on the server (docs/deployment.md, "New secrets").
 
 - **Small dependency updates** (since 2026-12-30): Dependabot PRs with only
   patch or minor versions, only their own files and green checks are merged

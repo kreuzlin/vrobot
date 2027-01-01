@@ -2,7 +2,8 @@
 # Who may log in on this web server and who may become root: linard, with a key that
 # needs a finger for every use, and petrus, with a certificate for one command.
 # claude has a key and a few fixed commands. Run as root by server/setup.sh.
-# The same file for every web server; only the names below differ.
+# The same file for every web server (kreuzlin/playbook templates/web-server); what
+# differs is in server/site.sh.
 #
 # usage: access.sh install   the accounts linard and claude, and the way in for
 #                            petrus; the logins that exist stay as they are
@@ -18,8 +19,15 @@ cd /
 user=claude
 admin=linard
 old=deploy
-service=${SERVICE_USER:-vrobot-run}     # runs the containers; nobody logs in as it
-fixed=${FIXED_COMMANDS:-/etc/sudoers.d/vrobot}  # the fixed commands of claude
+# From server/site.sh: name; service (runs the containers, nobody logs in as it);
+# second (empty, or the account whose key may stay as it is); secrets (more files
+# claude must not read).
+name="" service="" second="" secrets=()
+# shellcheck source=SCRIPTDIR/../site.sh
+. "$here/site.sh"
+project=$name
+fixed=/etc/sudoers.d/$project           # the fixed commands of claude
+if [ -n "$second" ] && [ "$second" != "$old" ]; then echo "access.sh: second can only be $old" >&2; exit 1; fi
 groups=adm,systemd-journal              # all claude is in: reading the logs
 state=/var/lib/web-access
 ssh_dir=/etc/ssh/sshd_config.d
@@ -92,6 +100,11 @@ do_install() {
     for name in "$admin" "$user"; do
         [ ! -s "$here/access/$name.keys" ] || put "$here/access/$name.keys" "/etc/ssh/login-keys/$name" 644
     done
+    if [ -n "$second" ]; then
+        /usr/sbin/visudo -cqf "$here/sudo/$second" >/dev/null || { echo "access.sh: sudo refuses sudo/$second" >&2; return 1; }
+        put "$here/sudo/$second" "/etc/sudoers.d/$second" 440
+        put "$here/access/$second.keys" "/etc/ssh/login-keys/$second" 644
+    fi
     put "$here/pam/ca.pub" /etc/ssh/pam-ca.pub 644
     put "$here/pam/principals-root" /etc/ssh/pam-principals/root 644
     put "$here/pam/pam-target" /usr/local/sbin/pam-target 755
@@ -151,9 +164,9 @@ strip() {
     # What an earlier setup left. All of it goes to root, nothing is deleted.
     local kept=$state/old file process ended=no
     install -d -m 700 "$kept"
-    for file in "/etc/sudoers.d/$old" /etc/sudoers.d/90-cloud-init-users \
+    for file in ${second:-"/etc/sudoers.d/$old"} /etc/sudoers.d/90-cloud-init-users \
         "$ssh_dir/00-hardening.conf" /root/.ssh/authorized_keys "/home/$old/.ssh/authorized_keys"; do
-        [ -e "$file" ] || continue
+        [[ "$file" == /* ]] && [ -e "$file" ] || continue
         mv "$file" "$kept/$(tr / _ <<<"${file#/}")"
         echo "changed: $file taken away"
     done
@@ -162,12 +175,14 @@ strip() {
             usermod -G "" "$old"
             echo "changed: $old in no group"
         fi
-        if [ "$(getent passwd "$old" | cut -d: -f7)" != /usr/sbin/nologin ]; then
+        [ "$(passwd -S "$old" | awk '{print $2}')" = L ] || usermod -L "$old"
+        if [ -z "$second" ] && [ "$(getent passwd "$old" | cut -d: -f7)" != /usr/sbin/nologin ]; then
             usermod -L -s /usr/sbin/nologin "$old"
             echo "changed: $old has no shell"
         fi
         # A process keeps the groups it was started with. Only those of this machine:
-        # a container may use the same number for its user.
+        # a container may use the same number for its user. Once: the second key stays.
+        [ -z "$second" ] || [ ! -e "$state/old-sessions-ended" ] || return 0
         for process in $(pgrep -u "$old" || true); do
             [ "$(readlink "/proc/$process/ns/pid")" = "$(readlink /proc/1/ns/pid)" ] || continue
             kill -KILL "$process" 2>/dev/null || true
@@ -176,6 +191,7 @@ strip() {
         if [ "$ended" = yes ]; then
             echo "changed: every session of $old ended"
         fi
+        touch "$state/old-sessions-ended"
     fi
 }
 
@@ -194,16 +210,19 @@ audit() {
     note() { while read -r line; do [ -z "$line" ] || notes+=("$1: $line"); done; }
     mapfile -t mounts < <(findmnt -rno TARGET -t ext4,xfs,btrfs,vfat)
 
-    # sudo: linard, and the fixed commands as the service account, and nothing else
+    local allowed="$admin${second:+|$second}" others
+    # sudo: linard (and the second key), and the fixed commands as the service account, and nothing else
     found "sudo without a password" < <(grep -rnsE '^[^#]*(NOPASSWD|!authenticate)' \
-        /etc/sudoers /etc/sudoers.d | grep -vE "^($fixed|/etc/sudoers.d/$admin):" || true)
+        /etc/sudoers /etc/sudoers.d | grep -vE "^($fixed|/etc/sudoers.d/($allowed)):" || true)
     cmp -s "$here/sudo/admin" "/etc/sudoers.d/$admin" || bad+=("the rule of $admin is not the one of the repository")
+    [ -z "$second" ] || cmp -s "$here/sudo/$second" "/etc/sudoers.d/$second" ||
+        bad+=("the rule of $second is not the one of the repository")
     cmp -s "$here/sudo/commands" "$fixed" || bad+=("$fixed is not the file of the repository")
     if grep -vE "^(#|$|claude ALL=\($service\) NOPASSWD: /usr/local/bin/[a-z-]+( [a-z-]+)*$)" "$fixed"; then
         bad+=("$fixed allows more than fixed commands as $service")
     fi
     found "a sudo file of no package" < <(
-        find /etc/sudoers.d -type f ! -path "$fixed" ! -path "/etc/sudoers.d/$admin" | unowned)
+        find /etc/sudoers.d -type f ! -path "$fixed" | grep -vE "^/etc/sudoers.d/($allowed)$" | unowned)
     if runuser -u "$user" -- sudo -n true >/dev/null 2>&1; then bad+=("sudo works for $user"); fi
     # groups, passwords, users
     found "group of $user" < <(
@@ -211,24 +230,27 @@ audit() {
     found "in the group docker" < <(
         getent group docker | cut -d: -f4 | tr ',' '\n' | grep -vx "$service" || true)
     found "in the group sudo" < <(
-        getent group sudo | cut -d: -f4 | tr ',' '\n' | grep -vx "$admin" || true)
+        getent group sudo | cut -d: -f4 | tr ',' '\n' | grep -vxE "$allowed" || true)
     found "has a password" < <(
         passwd -S -a | awk '$2 == "P" { print $1 }')
     found "another user with the id 0" < <(awk -F: '$3 == 0 && $1 != "root" { print $1 }' /etc/passwd)
     [[ "$(getent passwd "$service" | cut -d: -f7)" == */nologin ]] || bad+=("$service has a shell")
     # SSH
-    for name in "$user" "$admin" root; do
+    for name in "$user" "$admin" ${second:+"$second"} root; do
         settings=$(settings_of "$name")
         grep -qx "passwordauthentication no" <<<"$settings" || bad+=("sshd offers $name the password")
         grep -qx "kbdinteractiveauthentication no" <<<"$settings" ||
             bad+=("sshd offers $name keyboard-interactive")
+        [ "$name" = root ] || grep -qx "authorizedkeysfile /etc/ssh/login-keys/%u" <<<"$settings" ||
+            bad+=("$name can add a key to its own login")
     done
     grep -qx "authorizedkeysfile none" <<<"$settings" || bad+=("sshd takes a lasting key of root")
     grep -qx "permitrootlogin forced-commands-only" <<<"$settings" ||
         bad+=("root logs in without a forced command")
-    [ "$(grep "^allowusers " <<<"$settings" | sort | paste -sd' ')" = \
-        "allowusers $user allowusers $admin allowusers root" ] ||
-        bad+=("sshd lets in others than $admin, $user and root")
+    others=$(grep "^allowusers " <<<"$settings" | cut -d' ' -f2- | tr ' ' '\n' | grep -vxE "$user|$allowed|root" || true)
+    if ! grep -q "^allowusers " <<<"$settings" || [ -n "$others" ]; then
+        bad+=("sshd lets in others than $user, ${allowed//|/, } and root")
+    fi
     if [ -s /root/.ssh/authorized_keys ]; then bad+=("/root/.ssh/authorized_keys is not empty"); fi
     # what claude can write, and what it must not read
     while read -r line; do
@@ -240,7 +262,7 @@ audit() {
     done < <(runuser -u "$user" -- find "${mounts[@]}" -xdev \
         \( -path "/home/$user" -o -path /tmp -o -path /var/tmp -o -path /var/crash \) -prune -o \
         \( -type f -o -type d \) -writable -print 2>/dev/null || true)
-    for name in /etc/vrobot/env /var/run/docker.sock /root /srv/vrobot; do
+    for name in "/etc/$project/env" /var/run/docker.sock /root "/srv/$project" "${secrets[@]}"; do
         if [ -e "$name" ] && runuser -u "$user" -- test -r "$name"; then bad+=("$user can read $name"); fi
     done
     found "root's settings point to the home of $user" < <(
@@ -264,7 +286,7 @@ audit() {
         printf '  %s\n' "${bad[@]}" >&2
         return 1
     fi
-    echo "access.sh: no way to root besides $admin and petrus"
+    echo "access.sh: no way to root besides $admin${second:+, the key of $second} and petrus"
 }
 
 case "${1:-}" in
