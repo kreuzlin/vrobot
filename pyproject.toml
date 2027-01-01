@@ -9,7 +9,7 @@ dependencies = [
     "markdown>=3.11.5",
     "nh3>=0.3.8",
     "pillow>=13.0.0",
-    "psycopg[binary]>=3.3.9",
+    "psycopg[binary]>=3.3.11",
     "whitenoise>=6.12.0",
 ]
 
