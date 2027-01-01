@@ -16,6 +16,7 @@ install -m 600 -o deploy -g deploy /root/old.pub /home/deploy/.ssh/authorized_ke
 install -d -m 700 /root/.ssh
 install -m 600 /root/old.pub /root/.ssh/authorized_keys
 install -d -o deploy -g deploy /srv/vrobot
+# shellcheck disable=SC2016 # expanded as deploy
 runuser -u deploy -- bash -euc '
     cd /srv/vrobot
     git clone -q https://github.com/kreuzlin/vrobot.git .
@@ -29,6 +30,7 @@ runuser -u deploy -- bash -euc '
     (crontab -l 2>/dev/null; echo "* * * * * cd /srv/vrobot && scripts/auto-update.sh web 2>&1 | logger -t vrobot-update") | crontab -
 ' old "$commit"
 for _ in $(seq 60); do curl -fsS -m 3 localhost/version && break; sleep 2; done
+# shellcheck disable=SC2016 # expanded as deploy
 runuser -u deploy -- bash -euc '
     cd /srv/vrobot
     docker compose -f compose.prod.yaml exec -T web python manage.py migrate --noinput | tail -1

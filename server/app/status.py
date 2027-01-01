@@ -6,6 +6,7 @@ runs), failed (images an automatic deploy took back, and when), containers, tree
 folder server/ of the repository is installed: the id Git gives the folder), backups (newest first,
 time and size only). No secrets and no personal data.
 """
+
 import fcntl
 import glob
 import json
@@ -33,34 +34,71 @@ def locked(name):
 
 
 def containers():
-    form = ('{{.Label "com.docker.compose.service"}}\t{{.State}}\t{{.Status}}\t{{.Image}}')
-    done = subprocess.run(["/usr/bin/docker", "ps", "-a", "--filter", "label=com.docker.compose.project=vrobot",
-                           "--format", form], capture_output=True, text=True, timeout=30, check=True)
+    form = (
+        '{{.Label "com.docker.compose.service"}}\t{{.State}}\t{{.Status}}\t{{.Image}}'
+    )
+    done = subprocess.run(
+        [
+            "/usr/bin/docker",
+            "ps",
+            "-a",
+            "--filter",
+            "label=com.docker.compose.project=vrobot",
+            "--format",
+            form,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
     rows = [line.split("\t") for line in done.stdout.splitlines()]
-    return {service: {"state": state, "status": status, "image": image}
-            for service, state, status, image in rows}
+    return {
+        service: {"state": state, "status": status, "image": image}
+        for service, state, status, image in rows
+    }
 
 
 def commit():
-    done = subprocess.run(["/usr/bin/docker", "exec", "vrobot-web-1", "printenv", "APP_COMMIT"],
-                          capture_output=True, text=True, timeout=30, check=False)
+    done = subprocess.run(
+        ["/usr/bin/docker", "exec", "vrobot-web-1", "printenv", "APP_COMMIT"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
     return done.stdout.strip() or None
 
 
 def backups():
     found = [os.stat(path) for path in glob.glob(f"{STATE}/backups/vrobot-*.dump")]
-    return [{"time": int(s.st_mtime), "size": s.st_size}
-            for s in sorted(found, key=lambda s: s.st_mtime, reverse=True)]
+    return [
+        {"time": int(s.st_mtime), "size": s.st_size}
+        for s in sorted(found, key=lambda s: s.st_mtime, reverse=True)
+    ]
 
 
 def main():
     failed = read(f"{STATE}/deploy-failed")
-    print(json.dumps({
-        "commit": commit(), "pinned": read(f"{STATE}/pin"), "deploying": locked("deploy.lock"),
-        "restore_testing": locked("restore-test.lock"),
-        "failed": {"at": int(os.stat(f"{STATE}/deploy-failed").st_mtime),
-                   "images": failed.splitlines()} if failed else None,
-        "containers": containers(), "tree": read("/usr/local/lib/vrobot/tree"), "backups": backups()}))
+    print(
+        json.dumps(
+            {
+                "commit": commit(),
+                "pinned": read(f"{STATE}/pin"),
+                "deploying": locked("deploy.lock"),
+                "restore_testing": locked("restore-test.lock"),
+                "failed": {
+                    "at": int(os.stat(f"{STATE}/deploy-failed").st_mtime),
+                    "images": failed.splitlines(),
+                }
+                if failed
+                else None,
+                "containers": containers(),
+                "tree": read("/usr/local/lib/vrobot/tree"),
+                "backups": backups(),
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

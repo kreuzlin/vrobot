@@ -70,6 +70,7 @@ docker exec "$name" createdb -U postgres restored
 docker exec -i "$name" pg_restore -U postgres -d restored --no-owner \
     --no-privileges --exit-on-error < "$dump"
 docker exec "$name" psql -U postgres -d restored -At -c "$COUNT_SQL" > "$tmp/restored.txt"
+# shellcheck disable=SC2016 # expanded in the container
 compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$0"' \
     "$COUNT_SQL" > "$tmp/live.txt"
 echo "  $(wc -l < "$tmp/restored.txt") tables, $(awk '{s += $2} END {print s + 0}' "$tmp/restored.txt") rows; left out: $SKIP"
