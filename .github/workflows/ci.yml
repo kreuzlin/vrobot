@@ -106,7 +106,7 @@ jobs:
       - name: Scripts
         run: >-
           shellcheck -x server/setup.sh server/access/access.sh server/app/*.sh
-          server/app/vrobot tools/rehearsal/*.sh
+          server/app/vrobot server/security-agent/install.sh tools/rehearsal/*.sh
 
       - name: Rules for sudo
         run: |
