@@ -88,8 +88,11 @@ flock -w 900 8 || stop "a deploy of the site does not end"
 moving=no
 if [ -d "$old/.git" ] && [ ! -e "$kept/moved" ]; then
     moving=yes
-    exec 7<>/tmp/vrobot-deploy.lock
-    flock -w 900 7 || stop "a deploy of the site does not end"
+    if [ -e /tmp/vrobot-deploy.lock ]; then
+        # Only read: in /tmp the kernel refuses root to open the file of another for writing.
+        exec 7</tmp/vrobot-deploy.lock
+        flock -w 900 7 || stop "a deploy of the site does not end"
+    fi
     if crontab -l -u deploy > "$kept/crontab-deploy.new" 2>/dev/null; then
         mv "$kept/crontab-deploy.new" "$kept/crontab-deploy"
         crontab -r -u deploy
